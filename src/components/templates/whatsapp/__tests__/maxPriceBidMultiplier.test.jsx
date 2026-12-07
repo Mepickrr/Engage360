@@ -19,17 +19,28 @@ describe("BidMultiplierControl", () => {
     return <BidMultiplierControl maxPrice={{ perMessage: 1 }} value={v} onChange={setV} />;
   }
 
-  test("effective price = max price × multiplier + ₹0.50 Engage fee; values are clamped; disclaimer shown", () => {
+  test("defaults to 1×; summary shows the stacked total; clicking it opens the full breakdown; values are clamped", () => {
     render(<Harness />);
+    expect(screen.getByTestId("bid-multiplier")).toHaveTextContent("Broadcast bid multiplier");
+    expect(screen.getByTestId("bid-multiplier-input")).toHaveValue("1");
     expect(screen.getByTestId("bid-effective-price")).toHaveTextContent("₹1.50");
-    expect(screen.getByTestId("engage-markup-disclaimer")).toHaveTextContent("Engage will charge ₹0.50 additionally on each delivered message.");
+    expect(screen.getByTestId("bid-summary-toggle")).toHaveTextContent("Meta max ₹1.00");
+    expect(screen.getByTestId("bid-summary-toggle")).toHaveTextContent("Engage fee ₹0.50");
+    expect(screen.queryByTestId("bid-breakdown")).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: "1.5×" }));
+    fireEvent.click(screen.getByTestId("bid-summary-toggle"));
+    expect(screen.getByTestId("bid-price-breakdown")).toHaveTextContent("₹1.00 × 1.5× · most Meta can charge");
+    expect(screen.getByTestId("bid-meta-price")).toHaveTextContent("₹1.50");
+    expect(screen.getByTestId("engage-markup-fee")).toHaveTextContent("+ ₹0.50");
     expect(screen.getByTestId("bid-effective-price")).toHaveTextContent("₹2.00");
-    expect(screen.getByTestId("bid-price-breakdown")).toHaveTextContent("₹1.00 × 1.5× + ₹0.50 fee");
+
     const input = screen.getByTestId("bid-multiplier-input");
     fireEvent.change(input, { target: { value: "9" } });
     fireEvent.blur(input);
     expect(screen.getByTestId("bid-effective-price")).toHaveTextContent("₹3.50");
+    fireEvent.click(screen.getByTestId("bid-summary-toggle"));
+    expect(screen.queryByTestId("bid-breakdown")).not.toBeInTheDocument();
   });
 
   test("renders nothing without a max price", () => {
@@ -96,7 +107,10 @@ describe("flow WhatsApp node (shared by flows v1 and v2)", () => {
   test("max-price template shows the bid multiplier and writes data.bidMultiplier", () => {
     const getData = renderStateful({ templateStyle: "standard", wabaNumberId: "waba_1", template: MAX_PRICE_FLOW_TEMPLATES[0] });
     expect(screen.getByTestId("mini-max-price")).toHaveTextContent("Max: ₹1");
-    fireEvent.click(screen.getByRole("button", { name: "2×" }));
+    expect(screen.getByTestId("bid-multiplier")).toHaveTextContent("Journey bid multiplier");
+    const input = screen.getByTestId("bid-multiplier-input");
+    fireEvent.change(input, { target: { value: "2" } });
+    fireEvent.blur(input);
     expect(getData().bidMultiplier).toBe(2);
     expect(screen.getByTestId("bid-effective-price")).toHaveTextContent("₹2.50");
   });

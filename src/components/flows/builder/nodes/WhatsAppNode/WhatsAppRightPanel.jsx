@@ -615,6 +615,7 @@ export function TemplateTab({ data, patch }) {
             maxPrice={template.maxPrice}
             value={data.bidMultiplier}
             onChange={(bidMultiplier) => patch({ bidMultiplier })}
+            label="Journey"
           />
         )}
 

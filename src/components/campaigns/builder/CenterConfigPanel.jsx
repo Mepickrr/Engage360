@@ -25,6 +25,7 @@ export default function CenterConfigPanel({ step }) {
       maxPrice={maxPrice}
       value={step.channel_config?.bidMultiplier}
       onChange={(bidMultiplier) => updateStepChannelConfig(step.id, { bidMultiplier })}
+      label="Campaign"
       className="mt-6"
     />
   ) : null;
