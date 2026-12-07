@@ -4,6 +4,7 @@ import TemplateGalleryPanel from "./TemplateGalleryPanel";
 import TemplatePreview from "@/components/flows/builder/nodes/WhatsAppNode/TemplatePreview";
 import UnifiedTemplateModal from "@/components/flows/builder/nodes/WhatsAppNode/UnifiedTemplateModal";
 import { mapCatalogTemplateToDraft } from "./templateCatalog";
+import { MaxPriceSummary } from "@/components/templates/whatsapp/MiniTemplatePreview";
 
 export default function CampaignContentPanel({ step }) {
   const updateStepChannelConfig = useBroadcastBuilderStore((s) => s.updateStepChannelConfig);
@@ -65,6 +66,7 @@ export default function CampaignContentPanel({ step }) {
             </div>
           </div>
           <TemplatePreview template={template} />
+          <MaxPriceSummary maxPrice={template.maxPrice} multiplier={step.channel_config?.bidMultiplier} className="mt-2" />
         </div>
       ) : (
         <TemplateGalleryPanel onSelect={handleGallerySelect} onEdit={handleGalleryEdit} />

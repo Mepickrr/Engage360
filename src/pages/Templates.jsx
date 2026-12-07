@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
   Search, Plus, X, ChevronDown, ChevronUp, RefreshCcw,
   MessageCircle, Mail, MessageSquare, Bell, Zap, Monitor,
@@ -14,6 +14,22 @@ import {
   QUALITY_META, USE_CASES,
 } from "@/data/mockTemplates";
 import { cn } from "@/lib/utils";
+import { MAX_PRICE_SAMPLE_TEMPLATES } from "@/data/maxPriceSampleTemplates";
+import { formatMaxPrice, resolvePreviewValue } from "@/components/templates/whatsapp/templateUtils";
+
+// "Max: ₹1" pill for WhatsApp marketing templates sent with a maximum price.
+function MaxPriceBadge({ maxPrice, size = "sm" }) {
+  if (!maxPrice) return null;
+  return (
+    <span
+      data-testid="max-price-badge"
+      title="Maximum price per message"
+      style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: size === "sm" ? 10 : 11, fontWeight: 600, padding: size === "sm" ? "1px 7px" : "2px 8px", borderRadius: 6, background: "#F5F3FF", border: "1px solid #DDD6FE", color: "#5B21B6", whiteSpace: "nowrap", flexShrink: 0 }}
+    >
+      Max: {formatMaxPrice(maxPrice.perMessage)}
+    </span>
+  );
+}
 import { toast } from "sonner";
 
 // ─── helpers ──────────────────────────────────────────────────────
@@ -31,6 +47,27 @@ const CHANNEL_ICONS = {
 };
 
 // ─── channel preview renderers ────────────────────────────────────
+// Swap mapped {{$n}} placeholders for their attribute sample / fallback (e.g. "Priya").
+const fillSampleValues = (text, variables) =>
+  !text || !variables ? text : text.replace(/\{\{([^}]+)\}\}/g, (m, key) => resolvePreviewValue(key, variables) || m);
+
+// Any placeholder left unresolved renders as a small chip instead of raw braces.
+function renderPreviewBody(text) {
+  if (!text) return text;
+  return text.split(/(\{\{[^}]+\}\}…?|\*[^*\n]+\*|_[^_\n]+_|~[^~\n]+~)/g).map((part, i) => {
+    if (/^\*[^*]+\*$/.test(part)) return <strong key={i}>{part.slice(1, -1)}</strong>;
+    if (/^_[^_]+_$/.test(part)) return <em key={i}>{part.slice(1, -1)}</em>;
+    if (/^~[^~]+~$/.test(part)) return <s key={i}>{part.slice(1, -1)}</s>;
+    const m = part.match(/^\{\{([^}]+)\}\}/);
+    if (!m) return part;
+    return (
+      <span key={i} style={{ background: "#EEF2FF", color: "#4F46E5", borderRadius: 4, padding: "0 3px", fontSize: "0.92em", fontWeight: 500 }}>
+        {m[1].replace(/^\$/, "var ")}
+      </span>
+    );
+  });
+}
+
 function WhatsAppPreview({ p, large }) {
   return (
     <div style={{ background: "#E5DDD5", borderRadius: 8, padding: large ? 14 : 10, minHeight: large ? 260 : 140, overflow: "hidden" }}>
@@ -44,7 +81,7 @@ function WhatsAppPreview({ p, large }) {
           <div style={{ fontWeight: 700, fontSize: large ? 14 : 11, color: "#111", marginBottom: 5 }}>{p.header.text}</div>
         )}
         <p style={{ fontSize: large ? 13 : 10, color: "#111", lineHeight: 1.45, margin: 0, whiteSpace: "pre-line" }}>
-          {trunc(p.body, large ? 400 : 90)}
+          {renderPreviewBody(trunc(fillSampleValues(p.body, p.variables), large ? 400 : 90))}
         </p>
         {p.footer && <p style={{ fontSize: large ? 11 : 9, color: "#667781", marginTop: 4, marginBottom: 0 }}>{p.footer}</p>}
         {p.buttons?.length > 0 && (
@@ -214,7 +251,7 @@ function ChannelPreview({ template, large = false }) {
 function StatusBadge({ status }) {
   const m = STATUS_META[status] || STATUS_META.draft;
   return (
-    <span style={{ fontSize: 10, fontWeight: 600, padding: "2px 8px", borderRadius: 20, background: m.bg, color: m.fg }}>
+    <span style={{ fontSize: 10, fontWeight: 600, padding: "2px 8px", borderRadius: 20, background: m.bg, color: m.fg, whiteSpace: "nowrap", flexShrink: 0 }}>
       {m.label}
     </span>
   );
@@ -297,16 +334,22 @@ function TemplateCard({ template, onView, onViewAnalytics }) {
       onMouseLeave={() => setHovered(false)}
     >
       {/* header */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 12px 8px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <div style={{ width: 22, height: 22, borderRadius: 6, background: ch.bgColor || "#F1F5F9", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ padding: "10px 12px 8px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ width: 22, height: 22, borderRadius: 6, background: ch.bgColor || "#F1F5F9", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
             <Icon size={12} color={ch.color} strokeWidth={2.2} />
           </div>
-          <span style={{ fontSize: 12, fontWeight: 700, color: "#0F172A", maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <span title={template.name} style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700, color: "#0F172A", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {template.name}
           </span>
+          <StatusBadge status={template.status} />
         </div>
-        <StatusBadge status={template.status} />
+        {template.maxPrice && (
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, paddingLeft: 30 }}>
+            <MaxPriceBadge maxPrice={template.maxPrice} />
+            <span style={{ fontSize: 10, color: "#94A3B8" }}>per message</span>
+          </div>
+        )}
       </div>
 
       {/* preview area */}
@@ -437,7 +480,7 @@ function FilterPanel({ filters, onChange, templateCounts, view }) {
             const meta = ch === "all" ? null : CHANNEL_META[ch];
             const Icon = ch === "all" ? null : CHANNEL_ICONS[ch];
             const count = ch === "all"
-              ? Object.values(templateCounts).reduce((a, b) => a + b, 0)
+              ? CHANNELS.filter(c => c !== "all").reduce((a, c) => a + (templateCounts[c] || 0), 0)
               : (templateCounts[ch] || 0);
             return (
               <label key={ch} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 6px", borderRadius: 8, cursor: "pointer", background: filters.channel === ch ? "#F5F3FF" : "transparent" }}>
@@ -502,6 +545,17 @@ function FilterPanel({ filters, onChange, templateCounts, view }) {
               style={{ accentColor: "#6C3AE8", width: 14, height: 14 }}
             />
             <span style={{ fontSize: 12, color: "#0F172A" }}>Used in active flows</span>
+          </label>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", marginTop: 8 }}>
+            <input
+              type="checkbox"
+              data-testid="filter-max-pricing"
+              checked={filters.maxPricing}
+              onChange={e => onChange({ ...filters, maxPricing: e.target.checked })}
+              style={{ accentColor: "#6C3AE8", width: 14, height: 14 }}
+            />
+            <span style={{ fontSize: 12, color: "#0F172A", flex: 1 }}>Max Pricing</span>
+            <span style={{ fontSize: 10, color: "#94A3B8" }}>{templateCounts.maxPricing || 0}</span>
           </label>
         </div>
       )}
@@ -645,7 +699,7 @@ function QualityPanel({ template }) {
 }
 
 // ─── detail drawer ─────────────────────────────────────────────────
-function TemplateDetailDrawer({ template, initialTab = "preview", onClose, isLibrary = false }) {
+function TemplateDetailDrawer({ template, initialTab = "preview", onClose, isLibrary = false, onEdit, onDuplicate }) {
   const [tab, setTab] = useState(initialTab);
   const [timeWindow, setTimeWindow] = useState("30d");
   const [kebabOpen, setKebabOpen] = useState(false);
@@ -689,6 +743,7 @@ function TemplateDetailDrawer({ template, initialTab = "preview", onClose, isLib
                 </div>
                 <span style={{ fontSize: 11, fontWeight: 600, color: ch.color }}>{ch.label}</span>
                 {!isLibrary && <StatusBadge status={template.status} />}
+                {!isLibrary && <MaxPriceBadge maxPrice={template.maxPrice} size="md" />}
               </div>
               <h3 style={{ fontSize: 16, fontWeight: 700, color: "#0F172A", margin: 0, lineHeight: 1.2 }}>{template.name}</h3>
               {!isLibrary && (
@@ -755,6 +810,10 @@ function TemplateDetailDrawer({ template, initialTab = "preview", onClose, isLib
                       ["Category", template.category],
                       ["Language", template.language],
                       ["Type", template.type],
+                      ...(template.maxPrice ? [
+                        ["Max price / message", formatMaxPrice(template.maxPrice.perMessage)],
+                        ["Pricing country", template.maxPrice.country === "IN" ? "India" : template.maxPrice.country],
+                      ] : []),
                     ].map(([k, v]) => (
                       <div key={k}>
                         <div style={{ fontSize: 10, color: "#94A3B8", fontWeight: 500, textTransform: "uppercase", letterSpacing: "0.05em" }}>{k}</div>
@@ -819,7 +878,8 @@ function TemplateDetailDrawer({ template, initialTab = "preview", onClose, isLib
             <>
               <button
                 type="button"
-                onClick={() => toast.info("Template editor coming soon")}
+                data-testid="drawer-edit-btn"
+                onClick={() => (onEdit ? onEdit(template) : toast.info("Template editor coming soon"))}
                 style={{ flex: 1, padding: "9px 0", borderRadius: 8, background: "#F1F5F9", color: "#0F172A", fontSize: 13, fontWeight: 600, border: "none", cursor: "pointer" }}
               >
                 Edit
@@ -849,7 +909,7 @@ function TemplateDetailDrawer({ template, initialTab = "preview", onClose, isLib
                 {kebabOpen && (
                   <div style={{ position: "absolute", bottom: 44, right: 0, background: "#fff", border: "1px solid #E5E7EB", borderRadius: 10, boxShadow: "0 4px 20px rgba(0,0,0,0.12)", width: 160, zIndex: 10, overflow: "hidden" }}>
                     {[
-                      { icon: Copy, label: "Duplicate", action: () => toast.success("Template duplicated") },
+                      { icon: Copy, label: "Duplicate", action: () => (onDuplicate ? onDuplicate(template) : toast.success("Template duplicated")) },
                       { icon: Archive, label: "Archive", action: () => toast.success("Template archived") },
                       { icon: Trash2, label: "Delete", action: () => toast.error("Template deleted"), color: "#EF4444" },
                     ].map(item => (
@@ -876,15 +936,16 @@ function TemplateDetailDrawer({ template, initialTab = "preview", onClose, isLib
 
 // ─── channel picker modal ──────────────────────────────────────────
 const CHANNEL_DESCRIPTORS = {
-  whatsapp: "Rich messages with buttons & media",
+  whatsapp: "Rich messages with buttons and media",
   sms:      "Plain text with DLT compliance",
-  email:    "Subject, body, HTML layouts",
-  push:     "Notifications for Android, iOS & Web",
-  rcs:      "Rich cards with carousels & actions",
-  onsite:   "Popups, banners & embedded widgets",
+  email:    "Subject, body and HTML layouts",
 };
+const PICKER_CHANNELS = ["whatsapp", "sms", "email"];
+// Channels with a working creation page; others show "coming soon".
+const CHANNEL_CREATE_ROUTES = { whatsapp: "/templates/new/whatsapp" };
 
 function ChannelPickerModal({ open, onClose }) {
+  const navigate = useNavigate();
   const [selected, setSelected] = useState(null);
   const [notifyChannels, setNotifyChannels] = useState({});
   const [step, setStep] = useState("pick"); // "pick" | "comingsoon"
@@ -897,51 +958,58 @@ function ChannelPickerModal({ open, onClose }) {
   }, [open, onClose]);
 
   if (!open) return null;
-  const channels = ["whatsapp","sms","email","push","rcs","onsite"];
+
+  const pick = (ch) => {
+    if (CHANNEL_CREATE_ROUTES[ch]) { onClose(); navigate(CHANNEL_CREATE_ROUTES[ch]); return; }
+    setSelected(ch);
+    setStep("comingsoon");
+  };
 
   return (
     <>
-      <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)", zIndex: 60, backdropFilter: "blur(2px)" }} onClick={onClose} />
-      <div style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", background: "#fff", borderRadius: 16, zIndex: 70, width: 480, boxShadow: "0 20px 60px rgba(0,0,0,0.2)", overflow: "hidden" }}>
+      <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.45)", zIndex: 60 }} onClick={onClose} />
+      <div role="dialog" aria-modal="true" aria-labelledby="channel-picker-title" data-testid="channel-picker-modal" style={{ position: "fixed", top: "50%", left: "50%", transform: "translate(-50%,-50%)", background: "#fff", borderRadius: 16, zIndex: 70, width: "min(680px, calc(100vw - 32px))", boxShadow: "0 20px 60px rgba(0,0,0,0.2)", overflow: "hidden" }}>
         {step === "pick" ? (
-          <>
-            <div style={{ padding: "20px 24px 16px", borderBottom: "1px solid #F1F5F9", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+          <div style={{ padding: "28px 28px 28px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 22 }}>
               <div>
-                <h2 style={{ fontSize: 17, fontWeight: 700, color: "#0F172A", margin: 0 }}>What channel is this template for?</h2>
-                <p style={{ fontSize: 12, color: "#64748B", margin: "4px 0 0" }}>Choose the channel to define the template structure.</p>
+                <h2 id="channel-picker-title" style={{ fontSize: 20, fontWeight: 700, color: "#0F172A", margin: 0 }}>What channel is this template for?</h2>
+                <p style={{ fontSize: 14, color: "#94A3B8", margin: "8px 0 0" }}>Choose the channel to define the template structure.</p>
               </div>
-              <button type="button" onClick={onClose} style={{ width: 28, height: 28, borderRadius: 8, background: "#F1F5F9", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <X size={13} color="#64748B" />
+              <button type="button" aria-label="Close" onClick={onClose} style={{ width: 30, height: 30, borderRadius: 8, background: "transparent", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <X size={18} color="#475569" />
               </button>
             </div>
-            <div style={{ padding: "16px 24px 20px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-              {channels.map(ch => {
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+              {PICKER_CHANNELS.map(ch => {
                 const meta = CHANNEL_META[ch];
                 const Icon = CHANNEL_ICONS[ch];
-                const isSel = selected === ch;
                 return (
                   <button
                     key={ch}
                     type="button"
-                    onClick={() => { setSelected(ch); setStep("comingsoon"); }}
-                    style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", borderRadius: 10, border: `1.5px solid ${isSel ? meta.color : "#E5E7EB"}`, background: isSel ? meta.bgColor : "#fff", cursor: "pointer", textAlign: "left", transition: "border-color 0.15s, background 0.15s" }}
+                    data-testid={`channel-option-${ch}`}
+                    onClick={() => pick(ch)}
+                    onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#C4B5FD"; e.currentTarget.style.boxShadow = "0 4px 14px rgba(108,58,232,0.08)"; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#E5E7EB"; e.currentTarget.style.boxShadow = "none"; }}
+                    style={{ display: "flex", alignItems: "flex-start", gap: 14, padding: "16px 16px", minHeight: 92, borderRadius: 12, border: "1px solid #E5E7EB", background: "#fff", cursor: "pointer", textAlign: "left", transition: "border-color 0.15s, box-shadow 0.15s" }}
                   >
-                    <div style={{ width: 32, height: 32, borderRadius: 9, background: meta.bgColor, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                      <Icon size={16} color={meta.color} />
+                    <div style={{ width: 44, height: 44, borderRadius: 10, background: meta.bgColor, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                      <Icon size={20} color={meta.color} />
                     </div>
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: "#0F172A" }}>{meta.label}</div>
-                      <div style={{ fontSize: 10, color: "#94A3B8", lineHeight: 1.3, marginTop: 1 }}>{CHANNEL_DESCRIPTORS[ch]}</div>
+                    <div style={{ paddingTop: 2 }}>
+                      <div style={{ fontSize: 15, fontWeight: 600, color: "#0F172A" }}>{meta.label}</div>
+                      <div style={{ fontSize: 12.5, color: "#475569", lineHeight: 1.45, marginTop: 4 }}>{CHANNEL_DESCRIPTORS[ch]}</div>
                     </div>
                   </button>
                 );
               })}
             </div>
-          </>
+          </div>
         ) : (
           <>
             <div style={{ padding: "20px 24px 16px", borderBottom: "1px solid #F1F5F9", display: "flex", alignItems: "center", gap: 10 }}>
-              <button type="button" onClick={() => setStep("pick")} style={{ width: 28, height: 28, borderRadius: 8, background: "#F1F5F9", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <button type="button" aria-label="Back" onClick={() => setStep("pick")} style={{ width: 28, height: 28, borderRadius: 8, background: "#F1F5F9", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <ArrowLeft size={13} color="#64748B" />
               </button>
               <h2 style={{ fontSize: 17, fontWeight: 700, color: "#0F172A", margin: 0 }}>
@@ -962,6 +1030,7 @@ function ChannelPickerModal({ open, onClose }) {
                 <span style={{ fontSize: 13, color: "#0F172A" }}>Notify me when ready</span>
                 <button
                   type="button"
+                  aria-label="Notify me when ready"
                   onClick={() => setNotifyChannels(p => ({ ...p, [selected]: !p[selected] }))}
                   style={{ width: 40, height: 22, borderRadius: 11, background: notifyChannels[selected] ? "#6C3AE8" : "#CBD5E1", border: "none", cursor: "pointer", position: "relative", transition: "background 0.2s" }}
                 >
@@ -1077,7 +1146,8 @@ function EmptyState({ type, onPrimary, onSecondary }) {
 }
 
 // ─── main page ─────────────────────────────────────────────────────
-const FILTER_DEFAULTS = { channel: "all", type: "all", status: "all", language: "all", usedInFlows: false, useCase: "all" };
+const FILTER_DEFAULTS = { channel: "all", type: "all", status: "all", language: "all", usedInFlows: false, maxPricing: false, useCase: "all" };
+const BOOLEAN_FILTERS = ["usedInFlows", "maxPricing"];
 const SORT_OPTIONS = [
   { value: "newest", label: "Newest" },
   { value: "most_used", label: "Most used in flows" },
@@ -1095,8 +1165,20 @@ export default function TemplatesPage() {
   const [drawerIsLibrary, setDrawerIsLibrary] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [myTemplates, setMyTemplates] = useState(MOCK_TEMPLATES);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [myTemplates, setMyTemplates] = useState(() => {
+    const base = [...MAX_PRICE_SAMPLE_TEMPLATES, ...MOCK_TEMPLATES];
+    const { createdTemplate, updatedTemplate } = location.state || {};
+    if (updatedTemplate) return base.map(t => (t.id === updatedTemplate.id ? updatedTemplate : t));
+    return createdTemplate ? [createdTemplate, ...base] : base;
+  });
   const syncTimerRef = useRef(null);
+
+  // Consume the one-shot "just created" state so a refresh doesn't re-add it.
+  useEffect(() => {
+    if (location.state?.createdTemplate || location.state?.updatedTemplate) navigate(location.pathname, { replace: true, state: null });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // computed filtered + sorted list
   const filtered = useMemo(() => {
@@ -1108,6 +1190,7 @@ export default function TemplatesPage() {
         if (filters.status !== "all" && t.status !== filters.status) return false;
         if (filters.language !== "all" && t.language !== filters.language) return false;
         if (filters.usedInFlows && (t.usedInFlows || 0) === 0) return false;
+        if (filters.maxPricing && !t.maxPrice) return false;
       } else {
         if (filters.useCase !== "all" && t.useCase !== filters.useCase) return false;
         if (filters.channel !== "all" && t.channel !== filters.channel) return false;
@@ -1127,7 +1210,11 @@ export default function TemplatesPage() {
 
   // channel counts for filter panel
   const templateCounts = useMemo(() =>
-    myTemplates.reduce((acc, t) => { acc[t.channel] = (acc[t.channel] || 0) + 1; return acc; }, {}),
+    myTemplates.reduce((acc, t) => {
+      acc[t.channel] = (acc[t.channel] || 0) + 1;
+      if (t.maxPrice) acc.maxPricing = (acc.maxPricing || 0) + 1;
+      return acc;
+    }, {}),
   [myTemplates]);
 
   // active filter chips
@@ -1138,11 +1225,21 @@ export default function TemplatesPage() {
     if (filters.status !== "all") chips.push({ key: "status", label: `Status: ${STATUS_META[filters.status]?.label}` });
     if (filters.language !== "all") chips.push({ key: "language", label: `Language: ${filters.language.charAt(0).toUpperCase() + filters.language.slice(1)}` });
     if (filters.usedInFlows) chips.push({ key: "usedInFlows", label: "Used in active flows" });
+    if (filters.maxPricing) chips.push({ key: "maxPricing", label: "Max Pricing" });
     if (view === "library" && filters.useCase !== "all") chips.push({ key: "useCase", label: `Use case: ${filters.useCase}` });
     return chips;
   }, [filters, view]);
 
-  const removeChip = (key) => setFilters(p => ({ ...p, [key]: key === "usedInFlows" ? false : "all" }));
+  const removeChip = (key) => setFilters(p => ({ ...p, [key]: BOOLEAN_FILTERS.includes(key) ? false : "all" }));
+
+  // WhatsApp templates open in the builder pre-filled; other channels keep the placeholder toast.
+  const openInBuilder = (mode) => (template) => {
+    if (template.channel !== "whatsapp") {
+      toast.info(mode === "edit" ? "Template editor coming soon" : "Template duplicated");
+      return;
+    }
+    navigate("/templates/new/whatsapp", { state: { mode, template } });
+  };
 
   const handleSync = () => {
     setSyncing(true);
@@ -1311,6 +1408,8 @@ export default function TemplatesPage() {
           initialTab={drawerTab}
           isLibrary={drawerIsLibrary}
           onClose={() => setDrawerTemplate(null)}
+          onEdit={openInBuilder("edit")}
+          onDuplicate={openInBuilder("duplicate")}
         />
       )}
 

@@ -1,5 +1,6 @@
 // src/components/flows/builder/nodes/WhatsAppNode/data/templateStyleConfigs.js
 import { MOCK_TEMPLATES } from "./mockTemplates";
+import { MAX_PRICE_FLOW_TEMPLATES } from "@/data/maxPriceSampleTemplates";
 
 const LANGUAGE_OPTIONS = [{ value: "en", label: "English" }, { value: "hi", label: "Hindi" }];
 const STATUS_OPTIONS = ["Draft", "Uploaded", "Approved", "Rejected", "Paused"];
@@ -77,7 +78,7 @@ export const TEMPLATE_STYLE_CONFIGS = {
     previewKind: "standard",
     fields: STANDARD_FIELDS,
     defaultDraft: STANDARD_DEFAULT_DRAFT,
-    mockTemplates: MOCK_TEMPLATES,
+    mockTemplates: [...MOCK_TEMPLATES, ...MAX_PRICE_FLOW_TEMPLATES],
   },
 
   session: {

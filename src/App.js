@@ -42,6 +42,7 @@ import HomeV6Page from "@/pages/HomeV6";
 import AnalyticsPage from "@/pages/Analytics";
 import FlowAnalytics from "@/pages/FlowAnalytics";
 import TemplatesPage from "@/pages/Templates";
+import WhatsAppTemplateCreatePage from "@/pages/WhatsAppTemplateCreate";
 import SettingsPage from "@/pages/Settings";
 import NotFoundPage from "@/pages/NotFound";
 import ConversationPanel from "@/components/conversation/ConversationPanel";
@@ -93,6 +94,7 @@ function App() {
             <Route path="/segments/builder/:id" element={<SegmentBuilderPage />} />
             <Route path="/audience" element={<AudiencePage />} />
             <Route path="/templates" element={<TemplatesPage />} />
+            <Route path="/templates/new/whatsapp" element={<WhatsAppTemplateCreatePage />} />
             <Route path="/analytics" element={<Navigate to="/analytics/overview" replace />} />
             <Route path="/analytics/:tab" element={<AnalyticsPage />} />
             <Route path="/settings" element={<SettingsPage />} />

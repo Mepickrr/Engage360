@@ -30,8 +30,9 @@ describe("TEMPLATE_STYLE_CONFIGS", () => {
     expect(TEMPLATE_STYLE_CONFIGS.collect_input.fields).toBeNull();
   });
 
-  it("standard reuses the 6 existing MOCK_TEMPLATES", () => {
-    expect(TEMPLATE_STYLE_CONFIGS.standard.mockTemplates.length).toBe(6);
+  it("standard reuses the 6 existing MOCK_TEMPLATES plus the 2 max-price marketing samples", () => {
+    expect(TEMPLATE_STYLE_CONFIGS.standard.mockTemplates.length).toBe(8);
+    expect(TEMPLATE_STYLE_CONFIGS.standard.mockTemplates.filter((t) => t.maxPrice)).toHaveLength(2);
   });
 
   it("carousel mock templates are tagged isCarousel and have a cards array", () => {

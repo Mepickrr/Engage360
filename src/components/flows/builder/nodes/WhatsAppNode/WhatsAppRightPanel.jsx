@@ -10,6 +10,22 @@ import {
   List as ListIcon, ClipboardList, Trophy,
 } from "lucide-react";
 import UnifiedTemplateModal from "./UnifiedTemplateModal";
+import MiniTemplatePreview, { MaxPricePill } from "@/components/templates/whatsapp/MiniTemplatePreview";
+import BidMultiplierControl from "@/components/templates/whatsapp/BidMultiplierControl";
+
+// Browse-card preview for standard WhatsApp templates (name, max-price pill, bubble).
+function renderWhatsAppCardPreview(t) {
+  if (t.isCarousel || t.isListMessage || t.isCollectInput) return null;
+  return (
+    <div>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+        <span title={t.name} style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 600, color: "#0F172A", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.name}</span>
+        <MaxPricePill maxPrice={t.maxPrice} />
+      </div>
+      <MiniTemplatePreview template={t} bodyLines={3} />
+    </div>
+  );
+}
 import {
   WABA_NUMBERS, isConnectable,
   DELIVERY_OUTPUT_OPTIONS,
@@ -531,6 +547,7 @@ export function TemplateTab({ data, patch }) {
           customTemplates={customTemplatesByStyle[resolvedStyleId] || []}
           onSave={handleModalSave}
           onClose={() => setModalOpen(false)}
+          renderCardPreview={resolvedStyleId === "standard" ? renderWhatsAppCardPreview : undefined}
         />
       )}
 
@@ -575,9 +592,10 @@ export function TemplateTab({ data, patch }) {
           ) : (
             <div style={{ border: `1px solid ${BORDER}`, borderRadius: 10, overflow: "hidden" }}>
               <div style={{ padding: "8px 12px", background: "#F8FAFC", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: 11, fontWeight: 600, color: "#0F172A", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: "#0F172A", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {template.name || (template.isCollectInput ? `${template.inputType} input` : template.isListMessage ? "List Message" : "Template")}
                 </span>
+                <MaxPricePill maxPrice={template.maxPrice} className="mr-2" />
                 <div style={{ display: "flex", gap: 10, flexShrink: 0 }}>
                   <button onClick={() => { setModalMode("edit-existing"); setModalOpen(true); }} style={{ fontSize: 11, color: "#64748B", background: "none", border: "none", cursor: "pointer" }}>Edit</button>
                   <button onClick={() => { setModalMode("browse"); setModalOpen(true); }} style={{ fontSize: 11, color: PRIMARY, fontWeight: 600, background: "none", border: "none", cursor: "pointer" }}>Change</button>
@@ -591,6 +609,14 @@ export function TemplateTab({ data, patch }) {
             </div>
           )}
         </div>
+
+        {template?.maxPrice && (
+          <BidMultiplierControl
+            maxPrice={template.maxPrice}
+            value={data.bidMultiplier}
+            onChange={(bidMultiplier) => patch({ bidMultiplier })}
+          />
+        )}
 
         {template && !styleInfo?.mapsTo && resolvedStyleId !== "collect_input" && (
           <FallbackTemplateSection

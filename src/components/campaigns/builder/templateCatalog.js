@@ -1,8 +1,13 @@
 import { MOCK_TEMPLATES } from "@/data/mockTemplates";
+import { MAX_PRICE_SAMPLE_TEMPLATES } from "@/data/maxPriceSampleTemplates";
 
-export const WHATSAPP_CATALOG_TEMPLATES = MOCK_TEMPLATES.filter((t) => t.channel === "whatsapp");
+// Max-price marketing samples first so they're easy to find in the gallery.
+export const WHATSAPP_CATALOG_TEMPLATES = [
+  ...MAX_PRICE_SAMPLE_TEMPLATES,
+  ...MOCK_TEMPLATES.filter((t) => t.channel === "whatsapp"),
+];
 
-const BUTTON_TYPE_MAP = { url: "URL", quick_reply: "QUICK_REPLY" };
+const BUTTON_TYPE_MAP = { url: "URL", quick_reply: "QUICK_REPLY", phone: "PHONE_NUMBER", copy_code: "COPY_CODE" };
 const TYPE_LABEL_MAP = { marketing: "Marketing", utility: "Utility", authentication: "Authentication" };
 const STATUS_LABEL_MAP = {
   active: "Active",
@@ -30,5 +35,10 @@ export function mapCatalogTemplateToDraft(entry) {
       url: b.url,
     })),
     variables: [],
+    // Max-price templates: keep the price + sample variable mapping for previews and the bid multiplier.
+    ...(entry.maxPrice ? { maxPrice: entry.maxPrice } : {}),
+    ...(entry.preview.variables
+      ? { variableMap: Object.fromEntries(Object.entries(entry.preview.variables).map(([k, v]) => [k, [v.attribute]])) }
+      : {}),
   };
 }

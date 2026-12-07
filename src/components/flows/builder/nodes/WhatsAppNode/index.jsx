@@ -7,6 +7,7 @@ import NodeAnalyticsFooter from "@/components/flows/analytics/NodeAnalyticsFoote
 import { useFlowVariant } from "@/components/flows/FlowVariantContext";
 import NodeHoverActions from "../shared/NodeHoverActions";
 import whatsappIcon from "@/assets/icons/whatsapp.png";
+import { MaxPriceSummary } from "@/components/templates/whatsapp/MiniTemplatePreview";
 
 const WA_GREEN = "#25D366";
 const BORDER   = "#E5E7EB";
@@ -666,6 +667,11 @@ export default function WhatsAppNode({ id, data, selected }) {
           <div style={{ margin: "0 8px 8px", background: "#E5DDD5", borderRadius: 8, padding: 6 }}>
             <StandardBubbleContent template={template} variableMap={data?.variableMap || {}} wiredPorts={wiredPorts} />
           </div>
+          )}
+
+          {/* ── Max price (Marketing Messages API) + send-time bid multiplier ── */}
+          {template?.maxPrice && (
+            <MaxPriceSummary maxPrice={template.maxPrice} multiplier={data?.bidMultiplier} compact className="mx-2 mb-2" />
           )}
 
           {/* ── Button response ports (output handles) ──

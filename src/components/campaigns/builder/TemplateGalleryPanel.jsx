@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { WHATSAPP_CATALOG_TEMPLATES } from "./templateCatalog";
+import MiniTemplatePreview, { MaxPricePill } from "@/components/templates/whatsapp/MiniTemplatePreview";
 
 const QUALITY_DOT = { high: "#15803D", medium: "#D97706", low: "#DC2626", unknown: "#64748B" };
 
@@ -113,18 +114,23 @@ export default function TemplateGalleryPanel({ onSelect, onEdit }) {
             data-testid={`gallery-card-${tpl.id}`}
             className="group relative border border-border rounded-lg p-3 hover:shadow-sm transition-shadow"
           >
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[12px] font-semibold text-text-primary truncate">{tpl.name}</span>
+            <div className="flex items-center gap-2 mb-0.5">
+              <span className="flex-1 min-w-0 text-[12px] font-semibold text-text-primary truncate" title={tpl.name}>{tpl.name}</span>
               <span
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ background: QUALITY_DOT[tpl.quality.tier] || QUALITY_DOT.unknown }}
                 title={tpl.quality.label}
               />
             </div>
-            <div className="text-[11px] text-text-muted mb-2">{tpl.category}</div>
-            <div className="text-[11px] text-text-secondary line-clamp-2 mb-2">{tpl.preview.body}</div>
-            <div className="text-[10px] text-text-muted">
-              {tpl.analytics.read.pct}% read · {tpl.analytics.sent.toLocaleString("en-IN")} sent
+            <div className="flex items-center gap-1.5 mb-2">
+              <span className="text-[11px] text-text-muted truncate">{tpl.category}</span>
+              <MaxPricePill maxPrice={tpl.maxPrice} />
+            </div>
+            <MiniTemplatePreview template={tpl} bodyLines={3} />
+            <div className="mt-2 text-[10px] text-text-muted">
+              {tpl.analytics
+                ? `${tpl.analytics.read.pct}% read · ${tpl.analytics.sent.toLocaleString("en-IN")} sent`
+                : "No send data yet"}
             </div>
             <div className="hidden group-hover:flex absolute inset-0 bg-white/95 items-center justify-center gap-2 rounded-lg">
               <button
@@ -143,14 +149,14 @@ export default function TemplateGalleryPanel({ onSelect, onEdit }) {
               >
                 Edit
               </button>
-              <button
+              {tpl.analytics && <button
                 type="button"
                 data-testid={`gallery-analytics-${tpl.id}`}
                 onClick={() => setAnalyticsTemplate(tpl)}
                 className="px-3 py-1.5 rounded-md border border-border text-text-secondary text-[12px] font-medium"
               >
                 View Analytics
-              </button>
+              </button>}
             </div>
           </div>
         ))}

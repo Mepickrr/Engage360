@@ -35,7 +35,7 @@ function HoverActionButton({ icon: Icon, label, onClick, primary, accentColor })
   );
 }
 
-function TemplateCard({ template, onQuickSelect, onEdit, onViewAnalytics, accentColor }) {
+function TemplateCard({ template, onQuickSelect, onEdit, onViewAnalytics, accentColor, renderCardPreview }) {
   const [hovered, setHovered] = useState(false);
   const cardRef = useRef(null);
 
@@ -51,10 +51,17 @@ function TemplateCard({ template, onQuickSelect, onEdit, onViewAnalytics, accent
       onMouseLeave={() => setHovered(false)}
       style={{ position: "relative", border: `1px solid ${hovered ? (accentColor || WA_GREEN) : BORDER}`, borderRadius: 10, padding: 12, cursor: "pointer", background: "#fff", transition: "border-color 0.15s", overflow: "hidden" }}
     >
-      <div style={{ fontSize: 12, fontWeight: 600, color: "#0F172A", marginBottom: 4 }}>{template.name}</div>
-      <p style={{ fontSize: 11, color: "#64748B", lineHeight: 1.5, margin: 0, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-        {templateSummaryText(template)}
-      </p>
+      {renderCardPreview ? (
+        // Opt-in rich card (WhatsApp node passes this); other channels keep the text summary below.
+        renderCardPreview(template)
+      ) : (
+        <>
+          <div style={{ fontSize: 12, fontWeight: 600, color: "#0F172A", marginBottom: 4 }}>{template.name}</div>
+          <p style={{ fontSize: 11, color: "#64748B", lineHeight: 1.5, margin: 0, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+            {templateSummaryText(template)}
+          </p>
+        </>
+      )}
 
       {hovered && (
         <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, display: "flex", background: "rgba(15,23,42,0.92)" }}>
@@ -67,7 +74,7 @@ function TemplateCard({ template, onQuickSelect, onEdit, onViewAnalytics, accent
   );
 }
 
-function BrowseView({ styleId, styleLabel, templates, onQuickSelect, onEdit, onCreateNew, onClose, accentColor, showMetaInsights, getAnalytics, analyticsMetrics }) {
+function BrowseView({ styleId, styleLabel, templates, onQuickSelect, onEdit, onCreateNew, onClose, accentColor, showMetaInsights, getAnalytics, analyticsMetrics, renderCardPreview }) {
   const [search, setSearch] = useState("");
   const [analyticsTarget, setAnalyticsTarget] = useState(null); // { template, anchorRect }
   const filtered = templates.filter((t) => (t.name || "").toLowerCase().includes(search.toLowerCase()) || templateSummaryText(t).toLowerCase().includes(search.toLowerCase()));
@@ -105,6 +112,7 @@ function BrowseView({ styleId, styleLabel, templates, onQuickSelect, onEdit, onC
                 onEdit={() => onEdit(t)}
                 onViewAnalytics={(rect) => setAnalyticsTarget({ template: t, anchorRect: rect })}
                 accentColor={accentColor}
+                renderCardPreview={renderCardPreview}
               />
             ))}
           </div>
@@ -148,6 +156,7 @@ export default function UnifiedTemplateModal({
   analyticsMetrics,
   customFormRenderer,
   onRequestExternalEditor,
+  renderCardPreview,
 }) {
   const config = configRegistry[styleId];
   const greenAccent = accentColor || WA_GREEN;
@@ -195,6 +204,7 @@ export default function UnifiedTemplateModal({
               showMetaInsights={metaInsightsStyleIds.includes(styleId)}
               getAnalytics={getAnalytics}
               analyticsMetrics={analyticsMetrics}
+              renderCardPreview={renderCardPreview}
             />
           </div>
         ) : config.fields || customFormRenderer ? (
