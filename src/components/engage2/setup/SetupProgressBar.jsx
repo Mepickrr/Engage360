@@ -1,6 +1,6 @@
 import React from "react";
 
-const STEPS = ["Select journeys", "Fund wallet", "WhatsApp Account Setup"];
+const STEPS = ["Select journeys", "Verify Shopify store", "Fund wallet", "WhatsApp Account Setup"];
 
 export default function SetupProgressBar({ currentStep, furthestStep, onStepClick }) {
   return (

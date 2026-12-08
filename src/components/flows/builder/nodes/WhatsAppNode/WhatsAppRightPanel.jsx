@@ -10,8 +10,8 @@ import {
   List as ListIcon, ClipboardList, Trophy,
 } from "lucide-react";
 import UnifiedTemplateModal from "./UnifiedTemplateModal";
-import MiniTemplatePreview, { MaxPricePill } from "@/components/templates/whatsapp/MiniTemplatePreview";
-import BidMultiplierControl from "@/components/templates/whatsapp/BidMultiplierControl";
+import TemplateSetupView from "./TemplateSetupView";
+import MiniTemplatePreview, { MaxPricePill, MaxPriceSummary } from "@/components/templates/whatsapp/MiniTemplatePreview";
 
 // Browse-card preview for standard WhatsApp templates (name, max-price pill, bubble).
 function renderWhatsAppCardPreview(t) {
@@ -478,7 +478,7 @@ export function FallbackTemplateSection({ data, patch, customTemplates = [], onS
 // ── Template Tab ────────────────────────────────────────────────
 export function TemplateTab({ data, patch }) {
   const [modalOpen, setModalOpen] = useState(false);
-  const [modalMode, setModalMode] = useState("browse"); // browse | edit-existing
+  const [modalMode, setModalMode] = useState("browse"); // browse | edit-existing | setup
   const [pendingPresetInputType, setPendingPresetInputType] = useState(null);
   const [customTemplatesByStyle, setCustomTemplatesByStyle] = useState({});
 
@@ -524,14 +524,15 @@ export function TemplateTab({ data, patch }) {
   const resolvedStyleId = styleInfo ? (styleInfo.mapsTo || styleInfo.id) : templateStyle;
 
   const handleModalSave = (tpl) => {
-    const { variableMap, ...templateFields } = tpl;
+    const { variableMap, personalization, bidMultiplier, ...templateFields } = tpl;
     const withId = templateFields.id ? templateFields : { ...templateFields, id: `tpl_${resolvedStyleId}_${Date.now()}` };
     setCustomTemplatesByStyle((prev) => {
       const existing = prev[resolvedStyleId] || [];
       const already = existing.find((t) => t.id === withId.id);
       return { ...prev, [resolvedStyleId]: already ? existing.map((t) => (t.id === withId.id ? withId : t)) : [...existing, withId] };
     });
-    patch({ template: withId, variableMap: variableMap || {} });
+    // personalization / bidMultiplier come from the setup step (standard templates); clear stale ones otherwise.
+    patch({ template: withId, variableMap: variableMap || {}, personalization: personalization || null, bidMultiplier: templateFields.maxPrice ? bidMultiplier : undefined });
     setModalOpen(false);
   };
 
@@ -548,6 +549,15 @@ export function TemplateTab({ data, patch }) {
           onSave={handleModalSave}
           onClose={() => setModalOpen(false)}
           renderCardPreview={resolvedStyleId === "standard" ? renderWhatsAppCardPreview : undefined}
+          renderSetup={resolvedStyleId === "standard" ? (props) => (
+            <TemplateSetupView
+              {...props}
+              pricingLabel="Journey"
+              initialStep={modalMode === "setup-pricing" ? "pricing" : "personalise"}
+              saved={modalMode.startsWith("setup") ? { ...(data.personalization || {}), bidMultiplier: data.bidMultiplier } : null}
+            />
+          ) : undefined}
+          initialSetupTemplate={modalMode.startsWith("setup") && template ? { ...template, variableMap: data.variableMap || {} } : null}
         />
       )}
 
@@ -610,13 +620,23 @@ export function TemplateTab({ data, patch }) {
           )}
         </div>
 
-        {template?.maxPrice && (
-          <BidMultiplierControl
-            maxPrice={template.maxPrice}
-            value={data.bidMultiplier}
-            onChange={(bidMultiplier) => patch({ bidMultiplier })}
-            label="Journey"
-          />
+        {/* Personalisation + max pricing are set in the template setup modal; the panel shows a summary. */}
+        {template && resolvedStyleId === "standard" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }} data-testid="node-template-setup-summary">
+            {template.maxPrice && (
+              <MaxPriceSummary maxPrice={template.maxPrice} multiplier={data.bidMultiplier} />
+            )}
+            <div style={{ display: "flex", gap: 12 }}>
+              <button type="button" data-testid="edit-personalisation" onClick={() => { setModalMode("setup"); setModalOpen(true); }} style={{ fontSize: 11, color: PRIMARY, fontWeight: 600, background: "none", border: "none", cursor: "pointer", padding: 0 }}>
+                Edit personalisation
+              </button>
+              {template.maxPrice && (
+                <button type="button" data-testid="edit-max-pricing" onClick={() => { setModalMode("setup-pricing"); setModalOpen(true); }} style={{ fontSize: 11, color: PRIMARY, fontWeight: 600, background: "none", border: "none", cursor: "pointer", padding: 0 }}>
+                  Edit max pricing
+                </button>
+              )}
+            </div>
+          </div>
         )}
 
         {template && !styleInfo?.mapsTo && resolvedStyleId !== "collect_input" && (

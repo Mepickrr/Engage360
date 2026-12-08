@@ -9,7 +9,7 @@ export default function SelectRecapStep() {
   return (
     <div className="mb-10" data-testid="select-recap-step">
       <div className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-2">
-        Step 1 of 3
+        Step 1 of 4
       </div>
       <h2 className="text-xl font-semibold text-text-primary mb-3">Your selected journeys</h2>
       <div className="flex flex-wrap gap-2 mb-3" data-testid="select-recap-types">

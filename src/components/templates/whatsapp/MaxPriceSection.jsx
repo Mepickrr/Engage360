@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Info, ChevronDown, Check } from "lucide-react";
 import {
-  PRICE_COUNTRIES, SUGGESTED_MAX_PRICE, ESTIMATE_WINDOWS, formatINR, estimatePerMessage,
+  PRICE_COUNTRIES, SUGGESTED_MAX_PRICE, ESTIMATE_WINDOWS, formatINR, estimatePerMessage, isOutsideSuggestedRange,
 } from "./templateUtils";
 
 function InfoTip({ text }) {
@@ -17,8 +17,7 @@ function InfoTip({ text }) {
 
 // Left panel: country + maximum price per message (₹).
 export function MaxPriceInputs({ value, onChange, error }) {
-  const amt = parseFloat(value.amount);
-  const outside = amt > 0 && (amt < SUGGESTED_MAX_PRICE.min || amt > SUGGESTED_MAX_PRICE.max);
+  const outside = isOutsideSuggestedRange(value.amount);
   return (
     <div className="grid grid-cols-2 gap-4" data-testid="max-price-inputs">
       <div>
@@ -55,24 +54,32 @@ export function MaxPriceInputs({ value, onChange, error }) {
             className="w-full bg-transparent py-2.5 pl-1.5 text-[13px] outline-none"
           />
         </div>
-        <p className={`mt-1.5 text-[11px] ${error ? "text-red-500" : outside ? "text-amber-600" : "text-slate-400"}`}>
+        <p className={`mt-1.5 text-[11px] ${error ? "text-red-500" : outside ? "text-amber-600" : "text-slate-400"}`} data-testid="max-price-hint">
           {error || `Suggested maximum price: ${formatINR(SUGGESTED_MAX_PRICE.min)}–${formatINR(SUGGESTED_MAX_PRICE.max)} per message`}
         </p>
+        {!error && outside && (
+          <p className="mt-0.5 text-[11px] text-slate-500" data-testid="max-price-outside-note">
+            Outside the suggested range. You can still create this template, but estimates aren&apos;t available.
+          </p>
+        )}
       </div>
     </div>
   );
 }
 
 // Right panel: estimated cost + delivery per message for the entered max price.
-export function EstimatedResults({ amount }) {
+// `caption` optionally says which price the estimate is for (e.g. template max × bid multiplier).
+export function EstimatedResults({ amount, caption, className = "mb-4" }) {
   const [windowDays, setWindowDays] = useState(1);
   const [open, setOpen] = useState(false);
-  const est = estimatePerMessage(amount, windowDays);
+  const outside = isOutsideSuggestedRange(amount);
+  const est = outside ? null : estimatePerMessage(amount, windowDays);
   const label = ESTIMATE_WINDOWS.find((w) => w.id === windowDays).label;
 
   return (
-    <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4" data-testid="estimated-results">
-      <div className="mb-3 text-[15px] font-bold text-slate-900">Estimated results</div>
+    <div className={`${className} rounded-xl border border-slate-200 bg-white p-4`} data-testid="estimated-results">
+      <div className={`${caption ? "mb-0.5" : "mb-3"} text-[15px] font-bold text-slate-900`}>Estimated results</div>
+      {caption && <div className="mb-3 text-[11.5px] text-slate-500" data-testid="estimate-caption">{caption}</div>}
       <div className="mb-3">
         <div className="text-[12px] text-slate-500">Estimated cost per message</div>
         <div className="text-[17px] font-bold text-slate-900" data-testid="estimate-cost">
@@ -86,6 +93,7 @@ export function EstimatedResults({ amount }) {
         </div>
       </div>
 
+      {!outside && (
       <div className="relative mb-3">
         <button
           type="button"
@@ -117,6 +125,7 @@ export function EstimatedResults({ amount }) {
           </ul>
         )}
       </div>
+      )}
 
       <p className="text-[11px] leading-relaxed text-slate-500">
         Cost and delivery rate estimates are generated using historical data associated with the Marketing Messages API for WhatsApp and the parameters entered. Results may vary.

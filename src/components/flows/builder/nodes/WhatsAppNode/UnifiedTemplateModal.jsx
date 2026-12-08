@@ -157,10 +157,15 @@ export default function UnifiedTemplateModal({
   customFormRenderer,
   onRequestExternalEditor,
   renderCardPreview,
+  // Opt-in (WhatsApp journey node only): picking a template opens a setup step instead of saving straight away.
+  //   renderSetup({ template, onBack, onClose, onConfirm }) → element; initialSetupTemplate opens straight into it.
+  renderSetup,
+  initialSetupTemplate,
 }) {
   const config = configRegistry[styleId];
   const greenAccent = accentColor || WA_GREEN;
-  const [mode, setMode] = useState(initialTemplate ? "edit" : "browse");
+  const [mode, setMode] = useState(initialSetupTemplate && renderSetup ? "setup" : initialTemplate ? "edit" : "browse");
+  const [setupTemplate, setSetupTemplate] = useState(initialSetupTemplate || null);
   const [draft, setDraft] = useState(() => initialTemplate || config?.defaultDraft || {});
 
   const allTemplates = useMemo(() => [...(config?.mockTemplates || []), ...customTemplates], [config, customTemplates]);
@@ -186,17 +191,30 @@ export default function UnifiedTemplateModal({
   };
 
   const handleSave = (finalDraft) => onSave(finalDraft || draft);
+  const handleQuickSelect = (tpl) => {
+    if (!renderSetup) return handleSave(tpl);
+    setSetupTemplate(tpl);
+    setMode("setup");
+  };
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
-      <div style={{ background: "#fff", borderRadius: 16, width: "min(92vw, 900px)", maxHeight: "90vh", boxShadow: "0 20px 60px rgba(0,0,0,0.2)", overflow: "hidden", display: "flex" }}>
-        {mode === "browse" ? (
+      <div style={{ background: "#fff", borderRadius: 16, width: mode === "setup" ? "min(94vw, 1180px)" : "min(92vw, 900px)", maxHeight: "90vh", boxShadow: "0 20px 60px rgba(0,0,0,0.2)", overflow: "hidden", display: "flex" }}>
+        {mode === "setup" && setupTemplate ? (
+          renderSetup({
+            template: setupTemplate,
+            // Opened straight into setup (from the node panel): Back closes; from the gallery: Back returns to it.
+            onBack: initialSetupTemplate ? onClose : () => { setSetupTemplate(null); setMode("browse"); },
+            onClose,
+            onConfirm: (tpl) => onSave(tpl),
+          })
+        ) : mode === "browse" ? (
           <div style={{ width: "100%" }}>
             <BrowseView
               styleId={styleId}
               styleLabel={styleLabel}
               templates={allTemplates}
-              onQuickSelect={handleSave}
+              onQuickSelect={handleQuickSelect}
               onEdit={openExisting}
               onCreateNew={openBlankDraft}
               onClose={onClose}

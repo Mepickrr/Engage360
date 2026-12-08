@@ -3,9 +3,10 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import SetupProgressBar from "../SetupProgressBar";
 
 describe("SetupProgressBar", () => {
-  it("renders all 3 step labels", () => {
+  it("renders all 4 step labels", () => {
     render(<SetupProgressBar currentStep={0} furthestStep={0} onStepClick={() => {}} />);
     expect(screen.getByText("Select journeys")).toBeInTheDocument();
+    expect(screen.getByText("Verify Shopify store")).toBeInTheDocument();
     expect(screen.getByText("Fund wallet")).toBeInTheDocument();
     expect(screen.getByText("WhatsApp Account Setup")).toBeInTheDocument();
   });

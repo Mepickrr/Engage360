@@ -13,7 +13,7 @@ export default function FundWalletStep({ onDone, onSkip }) {
   return (
     <div data-testid="fund-wallet-step">
       <div className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-2">
-        Step 2 of 3
+        Step 3 of 4
       </div>
       <div className="flex items-center gap-3 mb-6">
         <div className="w-12 h-12 rounded-full bg-primary-tint flex items-center justify-center flex-shrink-0">

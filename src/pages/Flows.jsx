@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import MaxPricingBanner from "@/components/maxPricing/MaxPricingBanner";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchFlows, pauseFlow, resumeFlow, deleteFlow } from "@/lib/flowsApi";
@@ -805,6 +806,8 @@ export default function FlowsPage() {
           </button>
         </div>
       </header>
+
+      <MaxPricingBanner testIdPrefix="flows" className="" />
 
       <PerformanceContextStrip />
       <StatsRow />

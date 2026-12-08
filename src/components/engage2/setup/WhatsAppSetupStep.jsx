@@ -47,7 +47,7 @@ export default function WhatsAppSetupStep({ onConfirm }) {
   return (
     <div data-testid="whatsapp-setup-step">
       <div className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-2">
-        Step 3 of 3
+        Step 4 of 4
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
         <div>

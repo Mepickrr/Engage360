@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import MaxPricingBanner from "@/components/maxPricing/MaxPricingBanner";
 import { useNavigate } from "react-router-dom";
 import { Search, Info, MoreHorizontal, Eye, Download, Copy, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -197,6 +198,8 @@ export default function BroadcastsPage() {
             </button>
           }
         />
+
+        <MaxPricingBanner testIdPrefix="broadcasts" />
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
           {KPIS.map((k) => (

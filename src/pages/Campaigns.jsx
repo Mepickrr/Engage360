@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import MaxPricingBanner from "@/components/maxPricing/MaxPricingBanner";
 import { useNavigate } from "react-router-dom";
 import PreviewHeader, { KpiTile, previewToast } from "@/components/common/PreviewHeader";
 import ChannelChip from "@/components/flows/ChannelChip";
@@ -61,6 +62,8 @@ export default function CampaignsPage() {
           </button>
         }
       />
+
+      <MaxPricingBanner testIdPrefix="campaigns" />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
         {KPIS.map((k) => (

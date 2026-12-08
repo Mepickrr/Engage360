@@ -167,6 +167,23 @@ describe("Pricing section", () => {
     fireEvent.click(screen.getByRole("option", { name: "Last 28 days" }));
     expect(screen.getByTestId("estimate-window")).toHaveTextContent("Based on the last 28 days");
   });
+
+  test("price outside ₹0.25–₹1.60 shows no estimate but the template can still be created", () => {
+    render(<WhatsAppTemplateCreatePage />);
+    fireEvent.click(screen.getByTestId("category-marketing"));
+    fireEvent.click(screen.getByTestId("pricing-max_price"));
+    ["2.5", "0.1"].forEach((v) => {
+      fireEvent.change(screen.getByTestId("max-price-amount"), { target: { value: v } });
+      expect(screen.getByTestId("estimate-cost")).toHaveTextContent("—");
+      expect(screen.getByTestId("estimate-delivery")).toHaveTextContent("—");
+      expect(screen.queryByTestId("estimate-window")).not.toBeInTheDocument();
+      expect(screen.getByTestId("max-price-outside-note")).toHaveTextContent("You can still create this template");
+      expect(screen.getByTestId("submit-hint")).not.toHaveTextContent("maximum price");
+    });
+    fireEvent.change(screen.getByTestId("max-price-amount"), { target: { value: "1" } });
+    expect(screen.getByTestId("estimate-cost").textContent).not.toBe("—");
+    expect(screen.queryByTestId("max-price-outside-note")).not.toBeInTheDocument();
+  });
 });
 
 describe("Templates page — Max Pricing", () => {

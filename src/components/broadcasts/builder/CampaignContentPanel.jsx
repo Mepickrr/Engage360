@@ -5,6 +5,20 @@ import TemplatePreview from "@/components/flows/builder/nodes/WhatsAppNode/Templ
 import UnifiedTemplateModal from "@/components/flows/builder/nodes/WhatsAppNode/UnifiedTemplateModal";
 import { mapCatalogTemplateToDraft } from "./templateCatalog";
 import { MaxPriceSummary } from "@/components/templates/whatsapp/MiniTemplatePreview";
+import { EstimatedResults } from "@/components/templates/whatsapp/MaxPriceSection";
+import { formatINR } from "@/components/templates/whatsapp/templateUtils";
+
+// Estimates for the price actually sent to Meta: template max × this send's bid multiplier.
+function MaxPriceEstimate({ maxPrice, multiplier }) {
+  if (!maxPrice) return null;
+  const base = Number(maxPrice.perMessage);
+  const m = typeof multiplier === "number" ? multiplier : 1;
+  const bid = base * m;
+  const caption = m === 1
+    ? `For the template max of ${formatINR(base)} per message`
+    : `For a max of ${formatINR(bid)} per message (${formatINR(base)} × ${Number(m.toFixed(2))}×)`;
+  return <EstimatedResults amount={bid} caption={caption} className="mt-3" />;
+}
 
 export default function CampaignContentPanel({ step }) {
   const updateStepChannelConfig = useBroadcastBuilderStore((s) => s.updateStepChannelConfig);
@@ -67,6 +81,7 @@ export default function CampaignContentPanel({ step }) {
           </div>
           <TemplatePreview template={template} />
           <MaxPriceSummary maxPrice={template.maxPrice} multiplier={step.channel_config?.bidMultiplier} className="mt-2" />
+          <MaxPriceEstimate maxPrice={template.maxPrice} multiplier={step.channel_config?.bidMultiplier} />
         </div>
       ) : (
         <TemplateGalleryPanel onSelect={handleGallerySelect} onEdit={handleGalleryEdit} />

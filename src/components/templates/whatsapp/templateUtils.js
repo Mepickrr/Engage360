@@ -59,6 +59,11 @@ export const ESTIMATE_WINDOWS = [
 ];
 // Suggested max price per message (₹), India.
 export const SUGGESTED_MAX_PRICE = { min: 0.25, max: 1.6 };
+// A price outside the suggested range is still allowed; we just have no estimate for it.
+export const isOutsideSuggestedRange = (amount) => {
+  const n = parseFloat(amount);
+  return n > 0 && (n < SUGGESTED_MAX_PRICE.min || n > SUGGESTED_MAX_PRICE.max);
+};
 // Mock historical clearing price per delivered message (₹) by lookback window.
 const MARKET_PRICE = { 1: 0.72, 7: 0.74, 14: 0.75, 28: 0.77 };
 

@@ -34,11 +34,19 @@ beforeEach(() => {
   mockNavigate.mockClear();
 });
 
+function linkStore() {
+  fireEvent.click(screen.getByTestId("verify-store-picker"));
+  fireEvent.click(screen.getByTestId("verify-store-option-acc-mystore1"));
+  fireEvent.click(screen.getByTestId("verify-store-create-cta"));
+  fireEvent.click(screen.getByTestId("verify-store-continue"));
+}
+
 describe("EngageSetupPage", () => {
-  it("lands on step 2 (Fund wallet) by default, with step 3 not yet reachable", () => {
+  it("lands on step 2 (Verify Shopify store) by default, with later steps locked", () => {
     render(<EngageSetupPage />);
-    expect(screen.getByTestId("fund-wallet-step")).toBeInTheDocument();
+    expect(screen.getByTestId("verify-store-step")).toBeInTheDocument();
     expect(screen.getByTestId("setup-progress-step-2")).toBeDisabled();
+    expect(screen.getByTestId("setup-progress-step-3")).toBeDisabled();
   });
 
   it("clicking step 1 on the progress bar shows the select recap, and it remains reachable", () => {
@@ -48,22 +56,42 @@ describe("EngageSetupPage", () => {
     expect(screen.getByTestId("setup-progress-step-0")).not.toBeDisabled();
   });
 
+  it("confirming a store advances to Fund wallet and shows which store is being set up", () => {
+    render(<EngageSetupPage />);
+    linkStore();
+    expect(screen.getByTestId("fund-wallet-step")).toBeInTheDocument();
+    expect(screen.getByTestId("setup-linked-store-chip")).toHaveTextContent("mystore1.myshopify.com");
+    expect(screen.getByTestId("setup-linked-store-chip")).toHaveTextContent("CID-104382");
+  });
+
   it("skipping the wallet step advances to WhatsApp Account Setup and unlocks that progress step", () => {
     render(<EngageSetupPage />);
+    linkStore();
     fireEvent.click(screen.getByTestId("fund-wallet-skip"));
     expect(screen.getByTestId("whatsapp-setup-step")).toBeInTheDocument();
-    expect(screen.getByTestId("setup-progress-step-2")).not.toBeDisabled();
+    expect(screen.getByTestId("setup-progress-step-3")).not.toBeDisabled();
   });
 
   it("funding the wallet also advances to WhatsApp Account Setup", () => {
     useJourneySelectionStore2.getState().toggle("abandoned-cart-known");
     render(<EngageSetupPage />);
+    linkStore();
     fireEvent.click(screen.getByTestId("wallet-recharge-add-cta"));
     expect(screen.getByTestId("whatsapp-setup-step")).toBeInTheDocument();
   });
 
+  it("changing the store re-locks wallet and WhatsApp steps", () => {
+    render(<EngageSetupPage />);
+    linkStore();
+    fireEvent.click(screen.getByTestId("setup-progress-step-1"));
+    fireEvent.click(screen.getByTestId("verify-store-change"));
+    expect(screen.getByTestId("verify-store-step")).toBeInTheDocument();
+    expect(screen.getByTestId("setup-progress-step-2")).toBeDisabled();
+  });
+
   it("confirming WhatsApp setup navigates to Meta Embedded Signup", () => {
     render(<EngageSetupPage />);
+    linkStore();
     fireEvent.click(screen.getByTestId("fund-wallet-skip"));
     fireEvent.click(screen.getByTestId("setup-cta-manual"));
     expect(mockNavigate).toHaveBeenCalledWith("/engage-2/meta-embedded-signup");
