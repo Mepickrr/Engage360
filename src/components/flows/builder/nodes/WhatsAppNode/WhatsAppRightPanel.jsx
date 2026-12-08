@@ -14,7 +14,7 @@ import TemplateSetupView from "./TemplateSetupView";
 import MiniTemplatePreview, { MaxPricePill, MaxPriceSummary } from "@/components/templates/whatsapp/MiniTemplatePreview";
 
 // Browse-card preview for standard WhatsApp templates (name, max-price pill, bubble).
-function renderWhatsAppCardPreview(t) {
+export function renderWhatsAppCardPreview(t) {
   if (t.isCarousel || t.isListMessage || t.isCollectInput) return null;
   return (
     <div>

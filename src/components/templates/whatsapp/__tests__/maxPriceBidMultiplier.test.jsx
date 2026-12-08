@@ -78,28 +78,73 @@ describe.each([
 });
 
 describe.each([
-  ["broadcast", BroadcastCenterConfig, useBroadcastBuilderStore, mapBroadcast],
-  ["campaign", CampaignCenterConfig, useCampaignBuilderStore, mapCampaign],
-])("%s config panel", (_, Panel, useStore, mapDraft) => {
+  ["broadcast", BroadcastCenterConfig, () => require("@/components/broadcasts/builder/CampaignContentPanel").default, useBroadcastBuilderStore, "Broadcast"],
+  ["campaign", CampaignCenterConfig, () => require("@/components/campaigns/builder/CampaignContentPanel").default, useCampaignBuilderStore, "Campaign"],
+])("%s builder — template picked in the gallery modal", (_, ConfigPanel, getContent, useStore, label) => {
   beforeEach(() => useStore.getState().reset());
 
-  test("bid multiplier appears only for a max-price template and is saved to channel_config", () => {
+  function Builder() {
+    const ContentPanel = getContent();
+    const step = useStore((s) => s.sequence[0]);
+    return (
+      <>
+        <ConfigPanel step={step} />
+        <ContentPanel step={step} />
+      </>
+    );
+  }
+
+  test("right panel is preview-only; config 'Select template' opens the gallery; max-price: setup → Next → pricing → Confirm", () => {
     useStore.getState().addPrimaryStep("whatsapp");
-    let step = useStore.getState().sequence[0];
-    const regular = BROADCAST_CATALOG.find((t) => !t.maxPrice);
-    useStore.getState().updateStepChannelConfig(step.id, { template: mapDraft(regular) });
-    step = useStore.getState().sequence[0];
-    const { rerender } = render(<Panel step={step} />);
+    render(<Builder />);
+    expect(screen.queryByTestId("template-gallery-panel")).not.toBeInTheDocument();
+    expect(screen.getByTestId("template-preview-empty")).toBeInTheDocument();
     expect(screen.queryByTestId("bid-multiplier")).not.toBeInTheDocument();
 
-    useStore.getState().updateStepChannelConfig(step.id, { template: mapDraft(BROADCAST_CATALOG.find((t) => t.id === "mp1")) });
-    rerender(<Panel step={useStore.getState().sequence[0]} />);
-    expect(screen.getByTestId("bid-multiplier")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("config-select-template-btn"));
+    expect(screen.getByPlaceholderText("Search templates…")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByText(MAX_PRICE_FLOW_TEMPLATES[1].name)[0]);
+    expect(screen.getByTestId("template-setup")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("setup-next"));
     fireEvent.click(screen.getByTestId("advanced-pricing-toggle"));
-    expect(useStore.getState().sequence[0].channel_config.bidMultiplier).toBe(1);
-    rerender(<Panel step={useStore.getState().sequence[0]} />);
-    fireEvent.click(screen.getByRole("button", { name: "1.25×" }));
-    expect(useStore.getState().sequence[0].channel_config.bidMultiplier).toBe(1.25);
+    expect(screen.getByTestId("bid-multiplier-controls")).toHaveTextContent(`${label} bid multiplier`);
+    fireEvent.click(screen.getByRole("button", { name: "1.5×" }));
+    fireEvent.click(screen.getByTestId("setup-confirm"));
+
+    const cc = useStore.getState().sequence[0].channel_config;
+    expect(cc.template.name).toBe(MAX_PRICE_FLOW_TEMPLATES[1].name);
+    expect(cc.bidMultiplier).toBe(1.5);
+    expect(cc.variableMap.$2).toEqual(["product.name"]);
+    expect(screen.queryByTestId("template-setup")).not.toBeInTheDocument();
+    expect(screen.getByTestId("template-summary")).toHaveTextContent(MAX_PRICE_FLOW_TEMPLATES[1].name);
+    expect(screen.getByTestId("template-preview-mode")).toBeInTheDocument();
+    expect(screen.getByTestId("max-price-summary")).toHaveTextContent("1.5×");
+    expect(screen.getByTestId("estimated-results")).toBeInTheDocument();
+    // config page carries no pricing controls
+    expect(within(screen.getByTestId("center-config-panel")).queryByTestId("advanced-pricing-toggle")).not.toBeInTheDocument();
+
+    // Edit max pricing reopens the modal on the pricing step with the saved multiplier.
+    fireEvent.click(screen.getByTestId("edit-max-pricing"));
+    expect(screen.getByTestId("setup-pricing")).toBeInTheDocument();
+    expect(screen.getByTestId("bid-multiplier-input")).toHaveValue("1.5");
+  });
+
+  test("regular template: Back / Confirm, no pricing; Change reopens the gallery", () => {
+    useStore.getState().addPrimaryStep("whatsapp");
+    render(<Builder />);
+    fireEvent.click(screen.getByTestId("select-template-btn"));
+    fireEvent.click(screen.getAllByText("order_shipped_utility")[0]);
+    expect(screen.queryByTestId("setup-next")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("setup-confirm"));
+
+    const cc = useStore.getState().sequence[0].channel_config;
+    expect(cc.template.name).toBe("order_shipped_utility");
+    expect(cc.bidMultiplier).toBeUndefined();
+    expect(screen.queryByTestId("edit-max-pricing")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("estimated-results")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("change-template-btn"));
+    expect(screen.getByPlaceholderText("Search templates…")).toBeInTheDocument();
   });
 });
 

@@ -1,12 +1,15 @@
-import React, { useState } from "react";
+import React from "react";
+import { MessageSquareDashed } from "lucide-react";
 import { useCampaignBuilderStore } from "@/store/campaignBuilderStore";
-import TemplateGalleryPanel from "./TemplateGalleryPanel";
 import TemplatePreview from "@/components/flows/builder/nodes/WhatsAppNode/TemplatePreview";
 import UnifiedTemplateModal from "@/components/flows/builder/nodes/WhatsAppNode/UnifiedTemplateModal";
-import { mapCatalogTemplateToDraft } from "./templateCatalog";
-import { MaxPriceSummary } from "@/components/templates/whatsapp/MiniTemplatePreview";
+import TemplateSetupView from "@/components/flows/builder/nodes/WhatsAppNode/TemplateSetupView";
+import { renderWhatsAppCardPreview } from "@/components/flows/builder/nodes/WhatsAppNode/WhatsAppRightPanel";
+import { MaxPriceSummary, MaxPricePill } from "@/components/templates/whatsapp/MiniTemplatePreview";
 import { EstimatedResults } from "@/components/templates/whatsapp/MaxPriceSection";
 import { formatINR } from "@/components/templates/whatsapp/templateUtils";
+
+const PRICING_LABEL = "Campaign";
 
 // Estimates for the price actually sent to Meta: template max × this send's bid multiplier.
 function MaxPriceEstimate({ maxPrice, multiplier }) {
@@ -20,17 +23,22 @@ function MaxPriceEstimate({ maxPrice, multiplier }) {
   return <EstimatedResults amount={bid} caption={caption} className="mt-3" />;
 }
 
+const linkBtn = "text-[11px] font-semibold text-primary hover:underline";
+
+// Right panel: reserved for the template preview. Templates are picked in the
+// same gallery → setup (→ max pricing) modal the flow builder uses.
 export default function CampaignContentPanel({ step }) {
   const updateStepChannelConfig = useCampaignBuilderStore((s) => s.updateStepChannelConfig);
-  const [editingTemplate, setEditingTemplate] = useState(null);
+  const picker = useCampaignBuilderStore((s) => s.templatePicker);
+  const setPicker = useCampaignBuilderStore((s) => s.setTemplatePicker);
 
   if (!step) {
-    return <div className="w-[320px] shrink-0 bg-white p-4" data-testid="campaign-content-panel" />;
+    return <div className="w-[340px] shrink-0 bg-white p-4" data-testid="campaign-content-panel" />;
   }
 
   if (step.channel !== "whatsapp") {
     return (
-      <div className="w-[320px] shrink-0 bg-white p-4" data-testid="campaign-content-panel">
+      <div className="w-[340px] shrink-0 bg-white p-4" data-testid="campaign-content-panel">
         <h3 className="text-[13px] font-semibold text-text-primary mb-3">Broadcast Content</h3>
         <div className="text-[12px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
           NO TEMPLATE SELECTED
@@ -39,62 +47,92 @@ export default function CampaignContentPanel({ step }) {
     );
   }
 
-  const template = step.channel_config?.template;
+  const cc = step.channel_config || {};
+  const template = cc.template;
+  const savedTemplate = template ? { ...template, variableMap: cc.variableMap || template.variableMap || {} } : null;
 
-  const handleGallerySelect = (catalogEntry) => {
-    updateStepChannelConfig(step.id, { template: mapCatalogTemplateToDraft(catalogEntry) });
+  const handleModalSave = (tpl) => {
+    const { variableMap, personalization, bidMultiplier, ...templateFields } = tpl;
+    updateStepChannelConfig(step.id, {
+      template: templateFields,
+      variableMap: variableMap || {},
+      personalization: personalization || null,
+      bidMultiplier: templateFields.maxPrice ? bidMultiplier : undefined,
+    });
+    setPicker(null);
   };
 
-  const handleGalleryEdit = (catalogEntry) => {
-    setEditingTemplate(mapCatalogTemplateToDraft(catalogEntry));
-  };
-
-  const handleModalSave = (draft) => {
-    updateStepChannelConfig(step.id, { template: draft });
-    setEditingTemplate(null);
-  };
+  const isSetup = typeof picker === "string" && picker.startsWith("setup");
 
   return (
-    <div className="w-[320px] shrink-0 bg-white p-4 overflow-y-auto" data-testid="campaign-content-panel">
+    <div className="w-[340px] shrink-0 bg-white p-4 overflow-y-auto" data-testid="campaign-content-panel">
+      <h3 className="text-[13px] font-semibold text-text-primary mb-3">Template preview</h3>
+
       {template ? (
         <div data-testid="template-preview-mode">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-[13px] font-semibold text-text-primary truncate">{template.name}</h3>
-            <div className="flex gap-2 shrink-0">
-              <button
-                type="button"
-                data-testid="change-template-btn"
-                onClick={() => updateStepChannelConfig(step.id, { template: null })}
-                className="text-[11px] text-text-secondary font-medium"
-              >
-                Change
+          <div className="flex items-center gap-2 mb-3">
+            <span className="flex-1 min-w-0 text-[12px] font-semibold text-text-primary truncate" title={template.name}>{template.name}</span>
+            <MaxPricePill maxPrice={template.maxPrice} />
+            <button type="button" data-testid="edit-template-btn" onClick={() => setPicker("edit-existing")} className="text-[11px] text-text-secondary font-medium">
+              Edit
+            </button>
+            <button type="button" data-testid="change-template-btn" onClick={() => setPicker("browse")} className={linkBtn}>
+              Change
+            </button>
+          </div>
+          <TemplatePreview template={template} variableMap={cc.variableMap || template.variableMap || {}} />
+          <div className="mt-3 space-y-2" data-testid="template-setup-summary">
+            <MaxPriceSummary maxPrice={template.maxPrice} multiplier={cc.bidMultiplier} />
+            <div className="flex gap-3">
+              <button type="button" data-testid="edit-personalisation" onClick={() => setPicker("setup")} className={linkBtn}>
+                Edit personalisation
               </button>
-              <button
-                type="button"
-                data-testid="edit-template-btn"
-                onClick={() => setEditingTemplate(template)}
-                className="text-[11px] text-primary font-medium"
-              >
-                Edit
-              </button>
+              {template.maxPrice && (
+                <button type="button" data-testid="edit-max-pricing" onClick={() => setPicker("setup-pricing")} className={linkBtn}>
+                  Edit max pricing
+                </button>
+              )}
             </div>
           </div>
-          <TemplatePreview template={template} />
-          <MaxPriceSummary maxPrice={template.maxPrice} multiplier={step.channel_config?.bidMultiplier} className="mt-2" />
-          <MaxPriceEstimate maxPrice={template.maxPrice} multiplier={step.channel_config?.bidMultiplier} />
+          <MaxPriceEstimate maxPrice={template.maxPrice} multiplier={cc.bidMultiplier} />
         </div>
       ) : (
-        <TemplateGalleryPanel onSelect={handleGallerySelect} onEdit={handleGalleryEdit} />
+        <div
+          data-testid="template-preview-empty"
+          className="flex flex-col items-center justify-center text-center rounded-lg border-[1.5px] border-dashed border-border bg-slate-50 px-4 py-10"
+        >
+          <MessageSquareDashed className="w-8 h-8 text-text-muted mb-2" />
+          <div className="text-[13px] font-semibold text-text-primary">No template selected</div>
+          <p className="text-[11.5px] text-text-muted mt-1 mb-4">Pick a template from the gallery. Its preview will show here.</p>
+          <button
+            type="button"
+            data-testid="select-template-btn"
+            onClick={() => setPicker("browse")}
+            className="px-4 py-2 rounded-md bg-primary text-white text-[12px] font-medium"
+          >
+            Select template
+          </button>
+        </div>
       )}
 
-      {editingTemplate && (
+      {picker && (
         <UnifiedTemplateModal
           open
           styleId="standard"
           styleLabel="Template"
-          initialTemplate={editingTemplate}
+          initialTemplate={picker === "edit-existing" ? savedTemplate : null}
           onSave={handleModalSave}
-          onClose={() => setEditingTemplate(null)}
+          onClose={() => setPicker(null)}
+          renderCardPreview={renderWhatsAppCardPreview}
+          renderSetup={(props) => (
+            <TemplateSetupView
+              {...props}
+              pricingLabel={PRICING_LABEL}
+              initialStep={picker === "setup-pricing" ? "pricing" : "personalise"}
+              saved={isSetup ? { ...(cc.personalization || {}), bidMultiplier: cc.bidMultiplier } : null}
+            />
+          )}
+          initialSetupTemplate={isSetup ? savedTemplate : null}
         />
       )}
     </div>

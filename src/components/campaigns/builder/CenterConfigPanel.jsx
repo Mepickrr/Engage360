@@ -3,12 +3,10 @@ import { useCampaignBuilderStore } from "@/store/campaignBuilderStore";
 import TriggerConditionEditor from "./TriggerConditionEditor";
 import WhatsAppBroadcastDetails from "./WhatsAppBroadcastDetails";
 import WhatsAppFollowupDetails from "./WhatsAppFollowupDetails";
-import BidMultiplierControl from "@/components/templates/whatsapp/BidMultiplierControl";
 
 export default function CenterConfigPanel({ step }) {
   const meta = useCampaignBuilderStore((s) => s.meta);
   const patchMeta = useCampaignBuilderStore((s) => s.patchMeta);
-  const updateStepChannelConfig = useCampaignBuilderStore((s) => s.updateStepChannelConfig);
 
   if (!step) {
     return (
@@ -17,18 +15,6 @@ export default function CenterConfigPanel({ step }) {
       </div>
     );
   }
-
-  // Shown only when the step's WhatsApp template was created with a maximum price.
-  const maxPrice = step.channel === "whatsapp" ? step.channel_config?.template?.maxPrice : null;
-  const bidMultiplier = maxPrice ? (
-    <BidMultiplierControl
-      maxPrice={maxPrice}
-      value={step.channel_config?.bidMultiplier}
-      onChange={(bidMultiplier) => updateStepChannelConfig(step.id, { bidMultiplier })}
-      label="Campaign"
-      className="mt-6"
-    />
-  ) : null;
 
   return (
     <div className="flex-1 border-r border-border bg-white p-4 overflow-y-auto" data-testid="center-config-panel">
@@ -45,13 +31,11 @@ export default function CenterConfigPanel({ step }) {
             />
           </div>
           {step.channel === "whatsapp" && <WhatsAppBroadcastDetails step={step} />}
-          {bidMultiplier}
         </div>
       ) : (
         <>
           <TriggerConditionEditor step={step} />
           {step.channel === "whatsapp" && <WhatsAppFollowupDetails step={step} />}
-          {bidMultiplier}
         </>
       )}
     </div>

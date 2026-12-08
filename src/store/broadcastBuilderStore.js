@@ -54,6 +54,8 @@ const initialState = {
   createdAt: null,
   status: "draft",
   schedule: { mode: null, datetime: null },
+  // Template gallery modal: null (closed) | "browse" | "setup" | "setup-pricing" | "edit-existing".
+  templatePicker: null,
 };
 
 export const useBroadcastBuilderStore = create((set, get) => ({
@@ -73,6 +75,8 @@ export const useBroadcastBuilderStore = create((set, get) => ({
     }),
 
   reset: () => set({ ...initialState, meta: { ...initialState.meta }, schedule: { ...initialState.schedule } }),
+
+  setTemplatePicker: (templatePicker) => set({ templatePicker }),
 
   patchMeta: (patch) => set((s) => ({ meta: { ...s.meta, ...patch } })),
 

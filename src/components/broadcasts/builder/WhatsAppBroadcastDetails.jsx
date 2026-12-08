@@ -20,6 +20,7 @@ function resolveAudienceCount(config) {
 
 export default function WhatsAppBroadcastDetails({ step }) {
   const updateStepChannelConfig = useBroadcastBuilderStore((s) => s.updateStepChannelConfig);
+  const setTemplatePicker = useBroadcastBuilderStore((s) => s.setTemplatePicker);
   const updateStepAudience = useBroadcastBuilderStore((s) => s.updateStepAudience);
 
   const cc = step.channel_config || {};
@@ -69,9 +70,23 @@ export default function WhatsAppBroadcastDetails({ step }) {
 
       <div>
         <label className="block text-[12px] font-medium text-text-secondary mb-1">Template</label>
-        <div className="text-[13px]" data-testid="template-summary">
-          {cc.template ? cc.template.name : (
-            <span className="text-amber-700 font-medium">NO TEMPLATE SELECTED — choose from the right panel</span>
+        <div className="flex items-center gap-2 text-[13px]" data-testid="template-summary">
+          {cc.template ? (
+            <>
+              <span className="flex-1 min-w-0 truncate">{cc.template.name}</span>
+              <button type="button" data-testid="config-change-template-btn" onClick={() => setTemplatePicker("browse")} className="text-[12px] font-semibold text-primary hover:underline">
+                Change
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              data-testid="config-select-template-btn"
+              onClick={() => setTemplatePicker("browse")}
+              className="w-full rounded-md border-[1.5px] border-dashed border-border px-3 py-2.5 text-[12px] font-medium text-text-secondary hover:border-primary hover:text-primary"
+            >
+              + Select template
+            </button>
           )}
         </div>
       </div>
