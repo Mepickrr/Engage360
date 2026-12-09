@@ -91,7 +91,7 @@ export default function MiniTemplatePreview({ template, bodyLines = 4, maxButton
   );
 }
 
-// Strip under a template preview: template max price, plus the send-time bid if one is set.
+// Strip under a template preview: the max price in use (template or custom) and the final price incl. Engage fee.
 export function MaxPriceSummary({ maxPrice, multiplier, compact = false, className = "" }) {
   if (!maxPrice) return null;
   const base = Number(maxPrice.perMessage);
@@ -103,15 +103,12 @@ export function MaxPriceSummary({ maxPrice, multiplier, compact = false, classNa
       className={`flex items-center justify-between gap-2 rounded-md border border-violet-200 bg-violet-50 ${compact ? "px-2 py-1 text-[9.5px]" : "px-2.5 py-1.5 text-[11px]"} text-violet-900 ${className}`}
     >
       <span className="whitespace-nowrap">
-        <span className="text-violet-600">Template max price</span>{" "}
-        <strong>{formatMaxPrice(base)}</strong>
+        <span className="text-violet-600">{m === 1 ? "Template max price" : "Custom max price"}</span>{" "}
+        <strong>{formatMaxPrice(Number((base * m).toFixed(2)))}</strong>
         <span className="text-violet-500"> / msg</span>
       </span>
-      <span
-        className="whitespace-nowrap text-violet-700"
-        title={`Effective max price: ${formatMaxPrice(base)} × ${Number(m.toFixed(2))} + ₹${ENGAGE_MARKUP_PER_MESSAGE.toFixed(2)} Engage fee`}
-      >
-        {Number(m.toFixed(2))}× + fee → <strong>₹{effective.toFixed(2)}</strong>
+      <span className="whitespace-nowrap text-violet-700" title="Final max price per delivered message, including the Engage convenience fee">
+        Final <strong>₹{effective.toFixed(2)}</strong>
       </span>
     </div>
   );

@@ -34,7 +34,7 @@ test("Activate now opens the modal with Meta's email notice and the 3-step proce
   fireEvent.click(screen.getByTestId("broadcasts-max-pricing-activate"));
   expect(screen.getByTestId("max-pricing-email-notice")).toHaveTextContent("Meta will send you an email to confirm");
   const steps = screen.getByTestId("max-pricing-steps");
-  ["Create a max price template", "Set the bid multiplier", "Run your broadcast or journey"].forEach((t) => expect(steps).toHaveTextContent(t));
+  ["Create a max price template", "Set your broadcast or journey", "Run your broadcast or journey"].forEach((t) => expect(steps).toHaveTextContent(t));
 
   fireEvent.click(screen.getByTestId("max-pricing-confirm"));
   expect(screen.queryByTestId("broadcasts-max-pricing-banner")).not.toBeInTheDocument();

@@ -669,7 +669,7 @@ export default function WhatsAppNode({ id, data, selected }) {
           </div>
           )}
 
-          {/* ── Max price (Marketing Messages API) + send-time bid multiplier ── */}
+          {/* ── Max price (Marketing Messages API) + send-time custom max price ── */}
           {template?.maxPrice && (
             <MaxPriceSummary maxPrice={template.maxPrice} multiplier={data?.bidMultiplier} compact className="mx-2 mb-2" />
           )}

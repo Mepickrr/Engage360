@@ -11,7 +11,7 @@ import { formatINR } from "@/components/templates/whatsapp/templateUtils";
 
 const PRICING_LABEL = "Broadcast";
 
-// Estimates for the price actually sent to Meta: template max × this send's bid multiplier.
+// Estimates for the price actually sent to Meta: the template max, or this send's custom max price.
 function MaxPriceEstimate({ maxPrice, multiplier }) {
   if (!maxPrice) return null;
   const base = Number(maxPrice.perMessage);
@@ -19,7 +19,7 @@ function MaxPriceEstimate({ maxPrice, multiplier }) {
   const bid = base * m;
   const caption = m === 1
     ? `For the template max of ${formatINR(base)} per message`
-    : `For a max of ${formatINR(bid)} per message (${formatINR(base)} × ${Number(m.toFixed(2))}×)`;
+    : `For a custom max of ${formatINR(bid)} per message`;
   return <EstimatedResults amount={bid} caption={caption} className="mt-3" />;
 }
 

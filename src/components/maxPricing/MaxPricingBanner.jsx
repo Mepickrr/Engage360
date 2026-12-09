@@ -7,7 +7,7 @@ import { useMaxPricingStatus } from "./maxPricingStatus";
 const BENEFITS = [
   { icon: Users, title: "Reach more customers", text: "A higher max price can lift delivery rate and reach on big sale days." },
   { icon: BadgeCheck, title: "Pay only for delivered", text: "Meta charges your max price or lower, and only when a message is delivered." },
-  { icon: SlidersHorizontal, title: "Control spend per send", text: "Fine-tune each broadcast or journey with a bid multiplier. The template stays as it is." },
+  { icon: SlidersHorizontal, title: "Control spend per send", text: "Set a custom max price for any broadcast or journey. The template stays as it is." },
 ];
 
 // Header image: a delivery-rate chart lifting as the max price goes up.

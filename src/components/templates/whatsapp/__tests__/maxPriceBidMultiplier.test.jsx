@@ -19,36 +19,31 @@ describe("BidMultiplierControl", () => {
     return <BidMultiplierControl maxPrice={{ perMessage: 1 }} value={v} onChange={setV} />;
   }
 
-  test("advanced pricing is off by default (1×); the total summary shows regardless; turning it on reveals the multiplier; typed values are not capped to the slider range", () => {
+  test("off by default uses the template max; turning advanced configuration on reveals a ₹ max price box; only the final price is shown", () => {
     render(<Harness />);
+    expect(screen.getByTestId("max-price-header")).toHaveTextContent("Pay only for delivered messages, never more than your max price.");
     expect(screen.getByTestId("advanced-pricing-toggle")).toHaveAttribute("aria-checked", "false");
     expect(screen.queryByTestId("bid-multiplier-controls")).not.toBeInTheDocument();
     expect(screen.getByTestId("bid-effective-price")).toHaveTextContent("₹1.50");
-    expect(screen.getByTestId("bid-summary-toggle")).toHaveTextContent("Meta max ₹1.00");
-    expect(screen.getByTestId("bid-summary-toggle")).toHaveTextContent("Engage fee ₹0.50");
-    fireEvent.click(screen.getByTestId("bid-summary-toggle"));
-    expect(screen.getByTestId("bid-breakdown")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("bid-summary-toggle"));
+    expect(screen.getByTestId("bid-multiplier")).not.toHaveTextContent("×");
     expect(screen.queryByTestId("bid-breakdown")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("bid-summary-toggle"));
+    expect(screen.getByTestId("bid-breakdown")).toHaveTextContent("Max price (template)");
+    expect(screen.getByTestId("bid-meta-price")).toHaveTextContent("₹1.00");
+    expect(screen.getByTestId("engage-markup-fee")).toHaveTextContent("+ ₹0.50");
 
     fireEvent.click(screen.getByTestId("advanced-pricing-toggle"));
-    expect(screen.getByTestId("bid-multiplier-controls")).toHaveTextContent("Broadcast bid multiplier");
-    expect(screen.getByTestId("bid-multiplier-input")).toHaveValue("1");
-    fireEvent.click(screen.getByRole("button", { name: "1.5×" }));
-    fireEvent.click(screen.getByTestId("bid-summary-toggle"));
-    expect(screen.getByTestId("bid-price-breakdown")).toHaveTextContent("₹1.00 × 1.5× · most Meta can charge");
-    expect(screen.getByTestId("bid-meta-price")).toHaveTextContent("₹1.50");
-    expect(screen.getByTestId("engage-markup-fee")).toHaveTextContent("+ ₹0.50");
-    expect(screen.getByTestId("bid-effective-price")).toHaveTextContent("₹2.00");
-
+    expect(screen.getByTestId("bid-multiplier-controls")).toHaveTextContent("Broadcast max price per message");
     const input = screen.getByTestId("bid-multiplier-input");
-    fireEvent.change(input, { target: { value: "9" } });
+    expect(input).toHaveValue("1.00");
+    fireEvent.change(input, { target: { value: "1.5" } });
     fireEvent.blur(input);
-    expect(screen.getByTestId("bid-effective-price")).toHaveTextContent("₹9.50");
-    expect(screen.getByRole("slider", { name: "Bid multiplier" })).toHaveValue("3");
+    expect(screen.getByTestId("bid-effective-price")).toHaveTextContent("₹2.00");
+    expect(screen.getByTestId("bid-breakdown")).toHaveTextContent("Max price (set for this broadcast)");
+    expect(screen.getByTestId("bid-meta-price")).toHaveTextContent("₹1.50");
     fireEvent.change(input, { target: { value: "0" } });
     fireEvent.blur(input);
-    expect(input).toHaveValue("9");
+    expect(input).toHaveValue("1.50");
 
     fireEvent.click(screen.getByTestId("advanced-pricing-toggle"));
     expect(screen.queryByTestId("bid-multiplier-controls")).not.toBeInTheDocument();
@@ -107,18 +102,19 @@ describe.each([
     expect(screen.getByTestId("template-setup")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("setup-next"));
     fireEvent.click(screen.getByTestId("advanced-pricing-toggle"));
-    expect(screen.getByTestId("bid-multiplier-controls")).toHaveTextContent(`${label} bid multiplier`);
-    fireEvent.click(screen.getByRole("button", { name: "1.5×" }));
+    expect(screen.getByTestId("bid-multiplier-controls")).toHaveTextContent(`${label} max price per message`);
+    fireEvent.change(screen.getByTestId("bid-multiplier-input"), { target: { value: "1.20" } });
+    fireEvent.blur(screen.getByTestId("bid-multiplier-input"));
     fireEvent.click(screen.getByTestId("setup-confirm"));
 
     const cc = useStore.getState().sequence[0].channel_config;
     expect(cc.template.name).toBe(MAX_PRICE_FLOW_TEMPLATES[1].name);
-    expect(cc.bidMultiplier).toBe(1.5);
+    expect(cc.bidMultiplier).toBeCloseTo(1.5);
     expect(cc.variableMap.$2).toEqual(["product.name"]);
     expect(screen.queryByTestId("template-setup")).not.toBeInTheDocument();
     expect(screen.getByTestId("template-summary")).toHaveTextContent(MAX_PRICE_FLOW_TEMPLATES[1].name);
     expect(screen.getByTestId("template-preview-mode")).toBeInTheDocument();
-    expect(screen.getByTestId("max-price-summary")).toHaveTextContent("1.5×");
+    expect(screen.getByTestId("max-price-summary")).toHaveTextContent("Custom max price ₹1.20");
     expect(screen.getByTestId("estimated-results")).toBeInTheDocument();
     // config page carries no pricing controls
     expect(within(screen.getByTestId("center-config-panel")).queryByTestId("advanced-pricing-toggle")).not.toBeInTheDocument();
@@ -126,7 +122,7 @@ describe.each([
     // Edit max pricing reopens the modal on the pricing step with the saved multiplier.
     fireEvent.click(screen.getByTestId("edit-max-pricing"));
     expect(screen.getByTestId("setup-pricing")).toBeInTheDocument();
-    expect(screen.getByTestId("bid-multiplier-input")).toHaveValue("1.5");
+    expect(screen.getByTestId("bid-multiplier-input")).toHaveValue("1.20");
   });
 
   test("regular template: Back / Confirm, no pricing; Change reopens the gallery", () => {
@@ -168,7 +164,7 @@ describe("flow WhatsApp node (shared by flows v1 and v2)", () => {
     renderStateful({ templateStyle: "standard", wabaNumberId: "waba_1", template: MAX_PRICE_FLOW_TEMPLATES[0], bidMultiplier: 1.5 });
     expect(screen.getByTestId("mini-max-price")).toHaveTextContent("Max: ₹1");
     expect(screen.queryByTestId("bid-multiplier")).not.toBeInTheDocument();
-    expect(screen.getByTestId("max-price-summary")).toHaveTextContent("1.5× + fee → ₹2.00");
+    expect(screen.getByTestId("max-price-summary")).toHaveTextContent("Final ₹2.00");
     fireEvent.click(screen.getByTestId("edit-max-pricing"));
     expect(screen.getByTestId("setup-pricing")).toBeInTheDocument();
     expect(screen.getByTestId("advanced-pricing-toggle")).toHaveAttribute("aria-checked", "true");
@@ -189,13 +185,14 @@ describe("flow WhatsApp node (shared by flows v1 and v2)", () => {
     expect(screen.getByTestId("estimated-results")).toBeInTheDocument();
     expect(screen.getByTestId("estimate-window")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("advanced-pricing-toggle"));
-    fireEvent.click(screen.getByRole("button", { name: "2×" }));
-    expect(screen.getByTestId("estimate-caption")).toHaveTextContent("For a max of ₹1.60 per message (₹0.80 × 2×)");
+    fireEvent.change(screen.getByTestId("bid-multiplier-input"), { target: { value: "1.60" } });
+    fireEvent.blur(screen.getByTestId("bid-multiplier-input"));
+    expect(screen.getByTestId("estimate-caption")).toHaveTextContent("For a custom max of ₹1.60 per message");
     fireEvent.click(screen.getByTestId("setup-confirm"));
 
     expect(screen.queryByTestId("template-setup")).not.toBeInTheDocument();
     expect(getData().template.name).toBe(MAX_PRICE_FLOW_TEMPLATES[1].name);
-    expect(getData().bidMultiplier).toBe(2);
+    expect(getData().bidMultiplier).toBeCloseTo(2);
     expect(getData().variableMap.$2).toEqual(["product.name"]);
   });
 
@@ -240,12 +237,14 @@ describe("max price shown on the template preview", () => {
   const { MaxPriceSummary } = require("../MiniTemplatePreview");
   const BroadcastContent = require("@/components/broadcasts/builder/CampaignContentPanel").default;
 
-  test("summary shows template max, and the effective price once a multiplier is set", () => {
+  test("summary shows the max price in use and the final price, without the multiplier split", () => {
     const { rerender } = render(<MaxPriceSummary maxPrice={{ perMessage: 1 }} />);
     expect(screen.getByTestId("max-price-summary")).toHaveTextContent("Template max price ₹1 / msg");
-    expect(screen.getByTestId("max-price-summary")).toHaveTextContent("1× + fee → ₹1.50");
+    expect(screen.getByTestId("max-price-summary")).toHaveTextContent("Final ₹1.50");
     rerender(<MaxPriceSummary maxPrice={{ perMessage: 1 }} multiplier={1.5} />);
-    expect(screen.getByTestId("max-price-summary")).toHaveTextContent("1.5× + fee → ₹2.00");
+    expect(screen.getByTestId("max-price-summary")).toHaveTextContent("Custom max price ₹1.50 / msg");
+    expect(screen.getByTestId("max-price-summary")).toHaveTextContent("Final ₹2.00");
+    expect(screen.getByTestId("max-price-summary")).not.toHaveTextContent("×");
   });
 
   test("broadcast content panel shows it under the selected max-price template", () => {
@@ -254,8 +253,8 @@ describe("max price shown on the template preview", () => {
     const id = useBroadcastBuilderStore.getState().sequence[0].id;
     useBroadcastBuilderStore.getState().updateStepChannelConfig(id, { template: mapBroadcast(BROADCAST_CATALOG.find((t) => t.id === "mp2")), bidMultiplier: 2 });
     render(<BroadcastContent step={useBroadcastBuilderStore.getState().sequence[0]} />);
-    expect(screen.getByTestId("max-price-summary")).toHaveTextContent("₹0.80");
-    expect(screen.getByTestId("max-price-summary")).toHaveTextContent("2× + fee → ₹2.10");
+    expect(screen.getByTestId("max-price-summary")).toHaveTextContent("Custom max price ₹1.60");
+    expect(screen.getByTestId("max-price-summary")).toHaveTextContent("Final ₹2.10");
   });
 });
 
@@ -273,10 +272,10 @@ describe.each([
     render(<Panel step={useStore.getState().sequence[0]} />);
   };
 
-  test("shown under the preview for a max-price template, using template max × multiplier", () => {
+  test("shown under the preview for a max-price template, using the custom max price", () => {
     setup("mp2", 2);
     expect(screen.getByTestId("estimated-results")).toBeInTheDocument();
-    expect(screen.getByTestId("estimate-caption")).toHaveTextContent("For a max of ₹1.60 per message (₹0.80 × 2×)");
+    expect(screen.getByTestId("estimate-caption")).toHaveTextContent("For a custom max of ₹1.60 per message");
     expect(screen.getByTestId("estimate-cost").textContent).not.toBe("—");
   });
 

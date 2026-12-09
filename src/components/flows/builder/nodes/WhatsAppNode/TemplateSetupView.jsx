@@ -7,7 +7,7 @@ import { formatINR } from "@/components/templates/whatsapp/templateUtils";
 
 // Step shown after a seller picks a WhatsApp template in the journey builder (flows v1 + v2):
 //   1. Personalise: header media, variable → attribute mapping (+ fallback), URL button links.
-//   2. Max pricing (only for max-price templates): advanced pricing / bid multiplier + estimates.
+//   2. Max pricing (only for max-price templates): template max or custom max price (Advanced configuration) + estimates.
 
 const CUSTOM = "__custom";
 const APPROVED = "__approved";
@@ -309,7 +309,7 @@ export default function TemplateSetupView({ template, saved, initialStep = "pers
             </>
           ) : (
             <section data-testid="setup-pricing">
-              <SectionTitle title="Max pricing settings" hint={`Template max ${formatINR(base)} per message`} />
+              <SectionTitle title="Max pricing" hint={`Template max ${formatINR(base)} per message`} />
               <BidMultiplierControl maxPrice={template.maxPrice} value={bidMultiplier} onChange={setBidMultiplier} label={pricingLabel} />
             </section>
           )}
@@ -321,7 +321,7 @@ export default function TemplateSetupView({ template, saved, initialStep = "pers
           {step === "pricing" && (
             <EstimatedResults
               amount={base * m}
-              caption={m === 1 ? `For the template max of ${formatINR(base)} per message` : `For a max of ${formatINR(base * m)} per message (${formatINR(base)} × ${Number(m.toFixed(2))}×)`}
+              caption={m === 1 ? `For the template max of ${formatINR(base)} per message` : `For a custom max of ${formatINR(base * m)} per message`}
               className=""
             />
           )}
@@ -332,7 +332,7 @@ export default function TemplateSetupView({ template, saved, initialStep = "pers
       <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-6 py-3.5">
         <span className={`text-[12.5px] ${ready ? "text-slate-600" : "text-amber-700"}`} data-testid="setup-status">
           {step === "pricing"
-            ? (typeof bidMultiplier === "number" ? `Bid multiplier ${Number(bidMultiplier.toFixed(2))}× · ${formatINR(base * m)} max to Meta` : `Using the template max of ${formatINR(base)}`)
+            ? (typeof bidMultiplier === "number" ? `Custom max price ${formatINR(base * m)} per message` : `Using the template max of ${formatINR(base)}`)
             : status}
         </span>
         <div className="flex gap-2">

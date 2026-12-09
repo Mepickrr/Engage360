@@ -16,15 +16,9 @@ const TemplateVisual = () => (
 
 const MultiplierVisual = () => (
   <div className="rounded-md border border-slate-200 bg-white p-2 text-[10px]">
-    <div className="mb-1 flex items-center justify-between text-slate-500">
-      <span>Bid multiplier</span>
-      <span className="font-semibold text-violet-700">1.5×</span>
-    </div>
-    <div className="relative h-1.5 rounded-full bg-slate-200">
-      <div className="absolute inset-y-0 left-0 w-2/5 rounded-full bg-violet-600" />
-      <div className="absolute -top-[3px] left-[37%] h-3 w-3 rounded-full border-2 border-white bg-violet-600 shadow" />
-    </div>
-    <div className="mt-1.5 text-right text-slate-600">₹1.00 × 1.5 = <strong className="text-slate-900">₹1.50</strong></div>
+    <div className="mb-1 text-slate-500">Max price per message</div>
+    <div className="rounded border border-violet-500 bg-violet-50 px-1.5 py-1 font-semibold text-violet-800">₹1.50</div>
+    <div className="mt-1.5 text-right text-slate-600">Final <strong className="text-slate-900">₹2.00</strong></div>
   </div>
 );
 
@@ -32,7 +26,7 @@ const RunVisual = () => (
   <div className="space-y-1 rounded-md border border-slate-200 bg-white p-2 text-[10px]">
     <div className="ml-auto w-fit rounded-md bg-emerald-50 px-1.5 py-1 text-emerald-900">Hi Priya, our sale is live!</div>
     <div className="flex items-center justify-end gap-1 text-emerald-700">
-      <CheckCircle2 size={11} /> Delivered · charged ≤ ₹1.50
+      <CheckCircle2 size={11} /> Delivered · charged ≤ ₹2.00
     </div>
   </div>
 );
@@ -46,14 +40,14 @@ const STEPS = [
   },
   {
     icon: SlidersHorizontal,
-    title: "Set the bid multiplier",
-    text: "In a broadcast, campaign or journey, turn on Advanced pricing to scale the max price for that send.",
+    title: "Set your broadcast or journey",
+    text: "Pick the max price template. Use the template's max price, or turn on Advanced configuration to set a custom one.",
     visual: MultiplierVisual,
   },
   {
     icon: Send,
     title: "Run your broadcast or journey",
-    text: "Meta charges your max price or lower, only for messages that are delivered.",
+    text: "Pay only for delivered messages, never more than your max price (plus a small Engage convenience fee).",
     visual: RunVisual,
   },
 ];
