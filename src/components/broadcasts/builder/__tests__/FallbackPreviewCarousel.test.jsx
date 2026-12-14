@@ -20,7 +20,7 @@ describe("fallback previews", () => {
     expect(slides[2].template.footer).toBe(`Shop now · ${OPT_OUT_LINE}`);
   });
 
-  test("right panel swipes between previews with ‹ › and shows no carousel for a single template", () => {
+  test("right panel: type tabs reach primary and each fallback type in one click; a stepper walks each type in order", () => {
     useBroadcastBuilderStore.getState().reset();
     useBroadcastBuilderStore.getState().addPrimaryStep("whatsapp");
     const id = useBroadcastBuilderStore.getState().sequence[0].id;
@@ -29,15 +29,31 @@ describe("fallback previews", () => {
     expect(screen.queryByTestId("preview-carousel")).not.toBeInTheDocument();
 
     useBroadcastBuilderStore.getState().updateStepChannelConfig(id, {
-      fallbacks: { categoryChange: { enabled: true, levels: [{ id: "a", channel: "sms", template: sms }] } },
+      fallbacks: { categoryChange: { enabled: true, levels: [{ id: "a", channel: "sms", template: sms }, { id: "b", channel: "whatsapp", mode: "duplicate" }] }, templatePaused: { enabled: true, levels: [{ id: "c", channel: "whatsapp", mode: "duplicate" }] } },
     });
     rerender(<CampaignContentPanel step={useBroadcastBuilderStore.getState().sequence[0]} />);
-    expect(screen.getByTestId("preview-slide-label")).toHaveTextContent("Primary");
+    expect(screen.getByTestId("preview-group-primary")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("template-preview-mode")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("preview-next"));
-    expect(screen.getByTestId("preview-slide-label")).toHaveTextContent("Category change · Fallback 1");
+    expect(screen.queryByTestId("preview-stepper")).not.toBeInTheDocument();
+    expect(screen.getByTestId("preview-group-categoryChange")).toHaveTextContent("Category change2");
+    expect(screen.getByTestId("preview-group-templatePaused")).toHaveTextContent("Template paused1");
+
+    // one click to a fallback type, then step through its fallbacks in order
+    fireEvent.click(screen.getByTestId("preview-group-categoryChange"));
+    expect(screen.getByTestId("preview-slide-label")).toHaveTextContent("Fallback 1 · 1 of 2");
     expect(screen.getByTestId("text-template-preview")).toHaveTextContent("Hurry, almost sold out!");
+    expect(screen.getByTestId("preview-prev")).toBeDisabled();
     fireEvent.click(screen.getByTestId("preview-next"));
-    expect(screen.getByTestId("preview-slide-label")).toHaveTextContent("Primary");
+    expect(screen.getByTestId("preview-slide-label")).toHaveTextContent("Fallback 2 · Auto duplicate · 2 of 2");
+    expect(screen.getByTestId("preview-next")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("preview-step-1"));
+    expect(screen.getByTestId("preview-slide-label")).toHaveTextContent("Fallback 1 · 1 of 2");
+
+    fireEvent.click(screen.getByTestId("preview-group-templatePaused"));
+    expect(screen.getByTestId("preview-slide-label")).toHaveTextContent("Fallback 1 · Auto duplicate · 1 of 1");
+
+    // back to the primary in one click
+    fireEvent.click(screen.getByTestId("preview-group-primary"));
+    expect(screen.getByTestId("template-preview-mode")).toBeInTheDocument();
   });
 });

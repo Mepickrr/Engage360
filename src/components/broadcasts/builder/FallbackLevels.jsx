@@ -318,7 +318,7 @@ export default function FallbackLevels({ cc, patch, pricingLabel = "Broadcast" }
 // ── Preview slides: primary first, then every fallback that has a template ──
 export function buildPreviewSlides(cc) {
   const slides = [];
-  if (cc.template) slides.push({ key: "primary", label: "Primary", channel: "whatsapp", template: cc.template, variableMap: cc.variableMap || cc.template.variableMap || {} });
+  if (cc.template) slides.push({ key: "primary", group: "primary", label: "Primary", channel: "whatsapp", template: cc.template, variableMap: cc.variableMap || cc.template.variableMap || {} });
   const fb = cc.fallbacks || {};
   ["categoryChange", "templatePaused"].forEach((key) => {
     const t = fb[key];
@@ -328,9 +328,9 @@ export function buildPreviewSlides(cc) {
       if (l.channel === "whatsapp" && levelMode(l, t) === "duplicate") {
         if (!cc.template) return;
         const footer = [cc.template.footer, OPT_OUT_LINE].filter(Boolean).join(" · ");
-        slides.push({ key: `${key}-${l.id}`, label: `${label} · Auto duplicate`, channel: "whatsapp", template: { ...cc.template, footer }, variableMap: cc.variableMap || {} });
+        slides.push({ key: `${key}-${l.id}`, group: key, level: i + 1, auto: true, label: `${label} · Auto duplicate`, channel: "whatsapp", template: { ...cc.template, footer }, variableMap: cc.variableMap || {} });
       } else if (l.template) {
-        slides.push({ key: `${key}-${l.id}`, label, channel: l.channel, template: l.template, variableMap: l.variableMap || {} });
+        slides.push({ key: `${key}-${l.id}`, group: key, level: i + 1, label, channel: l.channel, template: l.template, variableMap: l.variableMap || {} });
       }
     });
   });
@@ -352,34 +352,83 @@ export function SlidePreview({ slide }) {
     : <TextBubble template={slide.template} channel={slide.channel} />;
 }
 
-// Swipe or use ‹ › to move between the primary and fallback previews.
+const GROUP_LABEL = { primary: "Primary", categoryChange: "Category change", templatePaused: "Template paused" };
+
+// Two-level navigation: type tabs (Primary / Category change / Template paused) reach any type in one click;
+// inside a fallback type, a stepper walks its fallbacks in order (‹ ›, numbered chips or swipe).
 export function PreviewCarousel({ slides, index, onIndex }) {
   const touchX = useRef(null);
   if (slides.length < 2) return null;
-  const go = (d) => onIndex((index + d + slides.length) % slides.length);
+  const current = slides[index] || slides[0];
+  const groups = ["primary", "categoryChange", "templatePaused"]
+    .map((g) => ({ id: g, items: slides.map((sl, i) => ({ ...sl, i })).filter((sl) => sl.group === g) }))
+    .filter((g) => g.items.length);
+  const inGroup = groups.find((g) => g.id === current.group)?.items || [];
+  const pos = inGroup.findIndex((sl) => sl.i === index);
+  const step = (d) => { const next = inGroup[pos + d]; if (next) onIndex(next.i); };
+
   return (
-    <div
-      className="mb-3 flex items-center gap-2 rounded-md border border-border bg-slate-50 px-2 py-1.5"
-      data-testid="preview-carousel"
-      onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }}
-      onTouchEnd={(e) => {
-        if (touchX.current == null) return;
-        const dx = e.changedTouches[0].clientX - touchX.current;
-        if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
-        touchX.current = null;
-      }}
-    >
-      <button type="button" aria-label="Previous preview" data-testid="preview-prev" onClick={() => go(-1)} className="rounded p-0.5 text-text-secondary hover:bg-slate-200"><ChevronLeft size={16} /></button>
-      <div className="min-w-0 flex-1 text-center">
-        <div className="truncate text-[11.5px] font-semibold text-text-primary" data-testid="preview-slide-label">{slides[index].label}</div>
-        <div className="mt-0.5 flex justify-center gap-1">
-          {slides.map((s, i) => (
-            <button key={s.key} type="button" aria-label={`Show ${s.label}`} onClick={() => onIndex(i)} className={`h-1.5 rounded-full transition-all ${i === index ? "w-4 bg-primary" : "w-1.5 bg-slate-300"}`} />
-          ))}
-        </div>
+    <div className="mb-3" data-testid="preview-carousel">
+      <div className="flex rounded-lg bg-slate-100 p-0.5" role="tablist" aria-label="Preview type">
+        {groups.map((g) => {
+          const active = g.id === current.group;
+          return (
+            <button
+              key={g.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              data-testid={`preview-group-${g.id}`}
+              onClick={() => onIndex(g.items[0].i)}
+              className={`flex min-w-0 flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[11px] font-medium transition-colors ${active ? "bg-white text-text-primary shadow-sm" : "text-text-secondary hover:text-text-primary"}`}
+            >
+              <span className="truncate">{GROUP_LABEL[g.id]}</span>
+              {g.id !== "primary" && (
+                <span className={`shrink-0 rounded-full px-1.5 text-[10px] ${active ? "bg-primary text-white" : "bg-slate-200 text-text-secondary"}`}>{g.items.length}</span>
+              )}
+            </button>
+          );
+        })}
       </div>
-      <span className="text-[10.5px] text-text-muted">{index + 1}/{slides.length}</span>
-      <button type="button" aria-label="Next preview" data-testid="preview-next" onClick={() => go(1)} className="rounded p-0.5 text-text-secondary hover:bg-slate-200"><ChevronRight size={16} /></button>
+
+      {current.group !== "primary" && (
+        <div
+          className="mt-2 flex items-center gap-2"
+          data-testid="preview-stepper"
+          onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }}
+          onTouchEnd={(e) => {
+            if (touchX.current == null) return;
+            const dx = e.changedTouches[0].clientX - touchX.current;
+            if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
+            touchX.current = null;
+          }}
+        >
+          <button type="button" aria-label="Previous fallback" data-testid="preview-prev" disabled={pos <= 0} onClick={() => step(-1)} className="rounded p-0.5 text-text-secondary hover:bg-slate-100 disabled:opacity-30"><ChevronLeft size={16} /></button>
+          <div className="flex flex-1 items-center justify-center gap-1">
+            {inGroup.map((sl, k) => (
+              <React.Fragment key={sl.key}>
+                {k > 0 && <span className="h-px w-3 bg-slate-300" />}
+                <button
+                  type="button"
+                  aria-label={`Show ${sl.label}`}
+                  aria-current={sl.i === index ? "step" : undefined}
+                  data-testid={`preview-step-${sl.level}`}
+                  onClick={() => onIndex(sl.i)}
+                  className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold ${sl.i === index ? "bg-primary text-white" : "bg-slate-100 text-text-secondary hover:bg-slate-200"}`}
+                >
+                  {sl.level}
+                </button>
+              </React.Fragment>
+            ))}
+          </div>
+          <button type="button" aria-label="Next fallback" data-testid="preview-next" disabled={pos >= inGroup.length - 1} onClick={() => step(1)} className="rounded p-0.5 text-text-secondary hover:bg-slate-100 disabled:opacity-30"><ChevronRight size={16} /></button>
+        </div>
+      )}
+      {current.group !== "primary" && (
+        <div className="mt-1 text-center text-[11px] text-text-muted" data-testid="preview-slide-label">
+          Fallback {current.level}{current.auto ? " · Auto duplicate" : ""} · {pos + 1} of {inGroup.length}
+        </div>
+      )}
     </div>
   );
 }
