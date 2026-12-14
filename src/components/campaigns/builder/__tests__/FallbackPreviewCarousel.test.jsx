@@ -8,15 +8,15 @@ const primary = { name: "black_friday", header: { type: "none" }, body: "Hi {{1}
 const sms = { id: "sms_001", name: "product", body: "Hurry, almost sold out!" };
 
 describe("fallback previews", () => {
-  test("slides: primary, then auto-duplicate (opt-out footer) and each fallback with a template", () => {
+  test("slides: primary, then each fallback that has a template or is an auto-duplicate (opt-out footer)", () => {
     const slides = buildPreviewSlides({
       template: primary,
       fallbacks: {
         categoryChange: { enabled: true, levels: [{ id: "a", channel: "sms", template: sms }, { id: "b", channel: "whatsapp", template: null }] },
-        templatePaused: { enabled: true, mode: "duplicate", levels: [] },
+        templatePaused: { enabled: true, levels: [{ id: "c", channel: "whatsapp", mode: "duplicate" }, { id: "d", channel: "sms", template: sms }] },
       },
     });
-    expect(slides.map((s) => s.label)).toEqual(["Primary", "Category change · Fallback 1", "Template paused · Auto duplicate"]);
+    expect(slides.map((s) => s.label)).toEqual(["Primary", "Category change · Fallback 1", "Template paused · Fallback 1 · Auto duplicate", "Template paused · Fallback 2"]);
     expect(slides[2].template.footer).toBe(`Shop now · ${OPT_OUT_LINE}`);
   });
 

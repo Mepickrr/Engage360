@@ -107,19 +107,36 @@ describe("WhatsAppBroadcastDetails", () => {
     expect(getStep().channel_config.fallbacks.categoryChange.levels[0].utm.enabled).toBe(false);
   });
 
-  it("template pausing defaults to auto-duplicate with opt-out; 'Select template…' shows the fallback tabs", () => {
+  it("every fallback tab offers auto-duplicate with opt-out next to Select template; pausing defaults to duplicate, category change to select", () => {
     useCampaignBuilderStore.getState().addPrimaryStep("whatsapp");
     useCampaignBuilderStore.getState().updateStepChannelConfig(getStep().id, { template: { name: "t1" } });
     const { rerender } = render(<WhatsAppBroadcastDetails step={getStep()} />);
     const r = () => rerender(<WhatsAppBroadcastDetails step={getStep()} />);
+
     fireEvent.click(screen.getByTestId("fallback-template-paused-toggle"));
     r();
-    expect(screen.getByTestId("fallback-paused-mode-duplicate")).toBeChecked();
-    expect(screen.queryByTestId("fallback-templatePaused-levels")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("fallback-paused-mode-select"));
+    expect(screen.getByTestId("fallback-templatePaused-level-mode-duplicate")).toBeChecked();
+    expect(screen.getByTestId("fallback-templatePaused-levels")).toHaveTextContent('We copy the paused template, add "Reply STOP to opt out"');
+    expect(screen.queryByTestId("fallback-templatePaused-level-select-template")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("fallback-templatePaused-add"));
     r();
-    expect(getStep().channel_config.fallbacks.templatePaused.mode).toBe("select");
-    expect(screen.getByTestId("fallback-templatePaused-levels")).toBeInTheDocument();
+    expect(screen.getByTestId("fallback-templatePaused-level-mode-duplicate")).toBeChecked();
+    fireEvent.click(screen.getByTestId("fallback-templatePaused-level-mode-select"));
+    r();
+    expect(getStep().channel_config.fallbacks.templatePaused.levels.map((l) => l.mode)).toEqual(["duplicate", "select"]);
+    expect(screen.getByTestId("fallback-templatePaused-level-select-template")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("fallback-category-change-toggle"));
+    r();
+    expect(screen.getByTestId("fallback-categoryChange-level-mode-select")).toBeChecked();
+    expect(screen.getByTestId("fallback-categoryChange-level-mode-duplicate")).toBeInTheDocument();
+    expect(screen.getByTestId("fallback-categoryChange-levels")).toHaveTextContent("We copy the original template");
+
+    // Non-WhatsApp channels have no duplicate option
+    fireEvent.change(screen.getByLabelText("Fallback 1 channel"), { target: { value: "sms" } });
+    r();
+    expect(screen.queryByTestId("fallback-categoryChange-level-mode-duplicate")).not.toBeInTheDocument();
   });
 
   it("Validity Window defaults to standard 10 minutes and switches to a custom input", () => {
