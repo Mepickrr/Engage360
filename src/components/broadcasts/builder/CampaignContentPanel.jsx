@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { MessageSquareDashed } from "lucide-react";
 import { useBroadcastBuilderStore } from "@/store/broadcastBuilderStore";
 import TemplatePreview from "@/components/flows/builder/nodes/WhatsAppNode/TemplatePreview";
@@ -8,6 +8,7 @@ import { renderWhatsAppCardPreview } from "@/components/flows/builder/nodes/What
 import { MaxPriceSummary, MaxPricePill } from "@/components/templates/whatsapp/MiniTemplatePreview";
 import { EstimatedResults } from "@/components/templates/whatsapp/MaxPriceSection";
 import { formatINR } from "@/components/templates/whatsapp/templateUtils";
+import { buildPreviewSlides, PreviewCarousel, SlidePreview } from "./FallbackLevels";
 
 const PRICING_LABEL = "Broadcast";
 
@@ -31,6 +32,7 @@ export default function CampaignContentPanel({ step }) {
   const updateStepChannelConfig = useBroadcastBuilderStore((s) => s.updateStepChannelConfig);
   const picker = useBroadcastBuilderStore((s) => s.templatePicker);
   const setPicker = useBroadcastBuilderStore((s) => s.setTemplatePicker);
+  const [slideIndex, setSlideIndex] = useState(0);
 
   if (!step) {
     return <div className="w-[340px] shrink-0 bg-white p-4" data-testid="campaign-content-panel" />;
@@ -62,13 +64,22 @@ export default function CampaignContentPanel({ step }) {
     setPicker(null);
   };
 
+  const slides = buildPreviewSlides(cc);
+  const slide = slides[slideIndex] && slideIndex > 0 ? slides[slideIndex] : null;
   const isSetup = typeof picker === "string" && picker.startsWith("setup");
 
   return (
     <div className="w-[340px] shrink-0 bg-white p-4 overflow-y-auto" data-testid="campaign-content-panel">
       <h3 className="text-[13px] font-semibold text-text-primary mb-3">Template preview</h3>
 
-      {template ? (
+      {template && <PreviewCarousel slides={slides} index={Math.min(slideIndex, slides.length - 1)} onIndex={setSlideIndex} />}
+
+      {template && slide ? (
+        <div data-testid="fallback-preview-mode">
+          <div className="mb-3 truncate text-[12px] font-semibold text-text-primary" title={slide.template.name}>{slide.template.name}</div>
+          <SlidePreview slide={slide} />
+        </div>
+      ) : template ? (
         <div data-testid="template-preview-mode">
           <div className="flex items-center gap-2 mb-3">
             <span className="flex-1 min-w-0 text-[12px] font-semibold text-text-primary truncate" title={template.name}>{template.name}</span>

@@ -1,0 +1,376 @@
+import React, { useRef, useState } from "react";
+import { Plus, X, ChevronLeft, ChevronRight } from "lucide-react";
+import { WABA_NUMBERS } from "@/components/flows/builder/nodes/WhatsAppNode/data/mockTemplates";
+import { SMS_SENDER_IDS, MOCK_SMS_TEMPLATES } from "@/components/flows/builder/nodes/SMSNode/data/mockData";
+import { RCS_NUMBERS, MOCK_RCS_TEMPLATES } from "@/components/flows/builder/nodes/RCSNode/data/mockData";
+import TemplatePreview from "@/components/flows/builder/nodes/WhatsAppNode/TemplatePreview";
+import UnifiedTemplateModal from "@/components/flows/builder/nodes/WhatsAppNode/UnifiedTemplateModal";
+import TemplateSetupView from "@/components/flows/builder/nodes/WhatsAppNode/TemplateSetupView";
+import { renderWhatsAppCardPreview } from "@/components/flows/builder/nodes/WhatsAppNode/WhatsAppRightPanel";
+
+// Multi-level fallbacks for a WhatsApp send (primary or follow-up), stored on channel_config.fallbacks:
+//   { categoryChange: { enabled, levels: [Level] },
+//     templatePaused: { enabled, mode: "duplicate" | "select", levels: [Level] } }
+// Level: { id, channel, senderId, template, variableMap, personalization, bidMultiplier, utm }
+export const MAX_FALLBACK_LEVELS = 4;
+export const OPT_OUT_LINE = "Reply STOP to opt out";
+
+const CHANNELS = [
+  { id: "whatsapp", label: "WhatsApp" },
+  { id: "sms", label: "SMS" },
+  { id: "rcs", label: "RCS" },
+];
+
+const SENDERS = {
+  whatsapp: WABA_NUMBERS.map((n) => ({ id: n.id, label: `${n.nickname} · ····${n.number.slice(-4)}`, disabled: n.status === "inactive" })),
+  sms: SMS_SENDER_IDS.map((s) => ({ id: s.id, label: s.senderId, disabled: s.status === "inactive" })),
+  rcs: RCS_NUMBERS.map((n) => ({ id: n.id, label: `${n.nickname} · ····${n.number.replace(/\s/g, "").slice(-4)}`, disabled: n.status === "inactive" })),
+};
+const SENDER_LABEL = { whatsapp: "Phone number", sms: "Sender ID", rcs: "Phone number" };
+const TEXT_TEMPLATES = { sms: MOCK_SMS_TEMPLATES, rcs: MOCK_RCS_TEMPLATES };
+
+const TRIGGERS = {
+  categoryChange: { short: "Category change" },
+  templatePaused: { short: "Template paused" },
+};
+
+let seq = 0;
+const newLevel = () => ({ id: `fb_${Date.now()}_${seq++}`, channel: "whatsapp", senderId: "", template: null, variableMap: {}, utm: { enabled: false } });
+
+const inputCls = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white";
+const labelCls = "block text-[12px] font-medium text-text-secondary mb-1";
+const linkBtn = "text-[12px] font-semibold text-primary hover:underline";
+
+function Toggle({ checked, onChange, testId, label }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={!!checked}
+      aria-label={label}
+      data-testid={testId}
+      onClick={() => onChange(!checked)}
+      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? "bg-primary" : "bg-slate-300"}`}
+    >
+      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${checked ? "left-[18px]" : "left-0.5"}`} />
+    </button>
+  );
+}
+
+// ── One fallback level: channel, sender, template, UTM ──
+function LevelEditor({ level, index, onChange, onOpenPicker, testId }) {
+  const set = (p) => onChange({ ...level, ...p });
+  const utm = level.utm || {};
+  const setUtm = (p) => set({ utm: { ...utm, ...p } });
+  const isWA = level.channel === "whatsapp";
+
+  return (
+    <div className="space-y-4 p-3" data-testid={testId}>
+      <p className="text-[11px] text-text-muted">
+        {index === 0 ? "Sent in place of the primary template." : `Sent if Fallback ${index} can't be delivered either.`}
+      </p>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className={labelCls}>Channel</label>
+          <select
+            aria-label={`Fallback ${index + 1} channel`}
+            value={level.channel}
+            onChange={(e) => set({ channel: e.target.value, senderId: "", template: null, variableMap: {}, personalization: null, bidMultiplier: undefined })}
+            className={inputCls}
+          >
+            {CHANNELS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className={labelCls}>{SENDER_LABEL[level.channel]}</label>
+          <select aria-label={`Fallback ${index + 1} sender`} value={level.senderId || ""} onChange={(e) => set({ senderId: e.target.value })} className={inputCls}>
+            <option value="" disabled>Select</option>
+            {SENDERS[level.channel].map((s) => <option key={s.id} value={s.id} disabled={s.disabled}>{s.label}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label className={labelCls}>Template</label>
+        {isWA ? (
+          level.template ? (
+            <div className="flex items-center gap-3 rounded-md border border-border bg-white px-3 py-2 text-[13px]" data-testid={`${testId}-template`}>
+              <span className="flex-1 min-w-0 truncate">{level.template.name}</span>
+              <button type="button" onClick={() => onOpenPicker("setup")} className={linkBtn}>Edit</button>
+              <button type="button" onClick={() => onOpenPicker("browse")} className={linkBtn}>Change</button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              data-testid={`${testId}-select-template`}
+              onClick={() => onOpenPicker("browse")}
+              className="w-full rounded-md border-[1.5px] border-dashed border-border px-3 py-2.5 text-[12px] font-medium text-text-secondary hover:border-primary hover:text-primary"
+            >
+              + Select template
+            </button>
+          )
+        ) : (
+          <select
+            aria-label={`Fallback ${index + 1} template`}
+            value={level.template?.id || ""}
+            onChange={(e) => set({ template: TEXT_TEMPLATES[level.channel].find((t) => t.id === e.target.value) || null })}
+            className={inputCls}
+          >
+            <option value="" disabled>Select a template</option>
+            {TEXT_TEMPLATES[level.channel].map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        )}
+      </div>
+
+      <div className="rounded-md border border-border bg-white p-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-[12.5px] font-medium text-text-primary">UTM tracking parameters</div>
+            <p className="text-[11px] text-text-muted">Track clicks from this fallback separately.</p>
+          </div>
+          <Toggle checked={utm.enabled} onChange={(v) => setUtm({ enabled: v })} testId={`${testId}-utm-toggle`} label={`Fallback ${index + 1} UTM tracking`} />
+        </div>
+        {utm.enabled && (
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {[["source", "Campaign source"], ["medium", "Campaign medium"], ["campaign", "Campaign name"]].map(([k, l]) => (
+              <div key={k}>
+                <label className="block text-[11px] text-text-muted mb-1">{l}</label>
+                <input aria-label={`Fallback ${index + 1} ${l}`} value={utm[k] || ""} onChange={(e) => setUtm({ [k]: e.target.value })} placeholder={l} className={inputCls} />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Tabs: Fallback 1 … Fallback 4, one level per tab ──
+function LevelTabs({ triggerKey, levels, onChange, onOpenPicker }) {
+  const [active, setActive] = useState(0);
+  const idx = Math.min(active, levels.length - 1);
+  const add = () => { onChange([...levels, newLevel()]); setActive(levels.length); };
+  const remove = (i) => { onChange(levels.filter((_, j) => j !== i)); setActive(Math.max(0, i <= idx ? idx - 1 : idx)); };
+  const tid = `fallback-${triggerKey}`;
+
+  return (
+    <div className="mt-3 rounded-md border border-border bg-slate-50" data-testid={`${tid}-levels`}>
+      <div className="flex items-center gap-1 border-b border-border px-2" role="tablist">
+        {levels.map((l, i) => (
+          <div key={l.id} className={`group flex items-center border-b-2 ${i === idx ? "border-primary" : "border-transparent"}`}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={i === idx}
+              data-testid={`${tid}-tab-${i + 1}`}
+              onClick={() => setActive(i)}
+              className={`px-2.5 py-2 text-[12.5px] font-medium ${i === idx ? "text-primary" : "text-text-secondary hover:text-text-primary"}`}
+            >
+              Fallback {i + 1}
+              {l.template ? "" : <span className="ml-1 text-amber-500" title="No template selected">•</span>}
+            </button>
+            {levels.length > 1 && (
+              <button type="button" aria-label={`Remove fallback ${i + 1}`} onClick={() => remove(i)} className="mr-1 rounded p-0.5 text-text-muted opacity-0 hover:bg-slate-200 group-hover:opacity-100">
+                <X size={12} />
+              </button>
+            )}
+          </div>
+        ))}
+        <button
+          type="button"
+          data-testid={`${tid}-add`}
+          onClick={add}
+          disabled={levels.length >= MAX_FALLBACK_LEVELS}
+          title={levels.length >= MAX_FALLBACK_LEVELS ? `Up to ${MAX_FALLBACK_LEVELS} fallbacks` : "Add fallback"}
+          aria-label="Add fallback"
+          className="ml-1 rounded p-1 text-text-secondary hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <Plus size={14} />
+        </button>
+        <span className="ml-auto text-[11px] text-text-muted">{levels.length}/{MAX_FALLBACK_LEVELS}</span>
+      </div>
+      <LevelEditor
+        key={levels[idx].id}
+        level={levels[idx]}
+        index={idx}
+        testId={`${tid}-level`}
+        onChange={(next) => onChange(levels.map((l, j) => (j === idx ? next : l)))}
+        onOpenPicker={(mode) => onOpenPicker(idx, mode)}
+      />
+    </div>
+  );
+}
+
+export default function FallbackLevels({ cc, patch, pricingLabel = "Broadcast" }) {
+  const fallbacks = cc.fallbacks || {};
+  const [picker, setPicker] = useState(null); // { trigger, index, mode }
+
+  const setTrigger = (key, p) => patch({ fallbacks: { ...fallbacks, [key]: { ...fallbacks[key], ...p } } });
+  const toggle = (key, enabled) => {
+    const cur = fallbacks[key] || {};
+    setTrigger(key, { enabled, levels: cur.levels?.length ? cur.levels : [newLevel()], ...(key === "templatePaused" && !cur.mode ? { mode: "duplicate" } : {}) });
+  };
+
+  const pickerLevel = picker && fallbacks[picker.trigger]?.levels?.[picker.index];
+  const saveTemplate = (tpl) => {
+    const { variableMap, personalization, bidMultiplier, ...templateFields } = tpl;
+    const levels = fallbacks[picker.trigger].levels.map((l, i) => (i === picker.index
+      ? { ...l, template: templateFields, variableMap: variableMap || {}, personalization: personalization || null, bidMultiplier: templateFields.maxPrice ? bidMultiplier : undefined }
+      : l));
+    setTrigger(picker.trigger, { levels });
+    setPicker(null);
+  };
+  const savedTemplate = pickerLevel?.template ? { ...pickerLevel.template, variableMap: pickerLevel.variableMap || {} } : null;
+
+  const cat = fallbacks.categoryChange || {};
+  const paused = fallbacks.templatePaused || {};
+
+  return (
+    <div data-testid="fallback-levels" className="space-y-4">
+      <div>
+        <div className="text-[13px] font-medium text-text-primary">Fallbacks</div>
+        <p className="text-[11px] text-text-muted mt-0.5">Add up to {MAX_FALLBACK_LEVELS} backup messages, tried in order, if the primary template can't be sent.</p>
+      </div>
+
+      {/* 1) Category change */}
+      <div className="rounded-lg border border-border p-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-[12.5px] font-medium text-text-primary">Fallback on template category change</div>
+            <p className="text-[11px] text-text-muted">If Meta changes this template&apos;s category, send a fallback instead.</p>
+          </div>
+          <Toggle checked={cat.enabled} onChange={(v) => toggle("categoryChange", v)} testId="fallback-category-change-toggle" label="Fallback on template category change" />
+        </div>
+        {cat.enabled && (
+          <LevelTabs triggerKey="categoryChange" levels={cat.levels || []} onChange={(levels) => setTrigger("categoryChange", { levels })} onOpenPicker={(index, mode) => setPicker({ trigger: "categoryChange", index, mode })} />
+        )}
+      </div>
+
+      {/* 2) Template pausing */}
+      <div className="rounded-lg border border-border p-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-[12.5px] font-medium text-text-primary">Fallback on template pausing</div>
+            <p className="text-[11px] text-text-muted">If Meta pauses this template, keep the send going.</p>
+          </div>
+          <Toggle checked={paused.enabled} onChange={(v) => toggle("templatePaused", v)} testId="fallback-template-paused-toggle" label="Fallback on template pausing" />
+        </div>
+        {paused.enabled && (
+          <div className="mt-3 space-y-2" role="radiogroup" aria-label="Paused template fallback">
+            {[
+              ["duplicate", "Automatically duplicate existing content with opt-out message", `We copy the paused template, add "${OPT_OUT_LINE}", and send the copy once Meta approves it.`],
+              ["select", "Select template…", `Choose up to ${MAX_FALLBACK_LEVELS} fallback templates, tried in order.`],
+            ].map(([mode, title, hint]) => (
+              <label key={mode} className={`flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 ${paused.mode === mode ? "border-primary bg-primary/5" : "border-border"}`}>
+                <input
+                  type="radio"
+                  name="paused-fallback-mode"
+                  data-testid={`fallback-paused-mode-${mode}`}
+                  checked={paused.mode === mode}
+                  onChange={() => setTrigger("templatePaused", { mode })}
+                  className="mt-0.5 accent-primary"
+                />
+                <span>
+                  <span className="block text-[12.5px] font-medium text-text-primary">{title}</span>
+                  <span className="block text-[11px] text-text-muted">{hint}</span>
+                </span>
+              </label>
+            ))}
+            {paused.mode === "select" && (
+              <LevelTabs triggerKey="templatePaused" levels={paused.levels || []} onChange={(levels) => setTrigger("templatePaused", { levels })} onOpenPicker={(index, mode) => setPicker({ trigger: "templatePaused", index, mode })} />
+            )}
+          </div>
+        )}
+      </div>
+
+      {picker && (
+        <UnifiedTemplateModal
+          open
+          styleId="standard"
+          styleLabel="Template"
+          initialTemplate={null}
+          onSave={saveTemplate}
+          onClose={() => setPicker(null)}
+          renderCardPreview={renderWhatsAppCardPreview}
+          renderSetup={(props) => (
+            <TemplateSetupView
+              {...props}
+              pricingLabel={pricingLabel}
+              saved={picker.mode === "setup" ? { ...(pickerLevel?.personalization || {}), bidMultiplier: pickerLevel?.bidMultiplier } : null}
+            />
+          )}
+          initialSetupTemplate={picker.mode === "setup" ? savedTemplate : null}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── Preview slides: primary first, then every fallback that has a template ──
+export function buildPreviewSlides(cc) {
+  const slides = [];
+  if (cc.template) slides.push({ key: "primary", label: "Primary", channel: "whatsapp", template: cc.template, variableMap: cc.variableMap || cc.template.variableMap || {} });
+  const fb = cc.fallbacks || {};
+  ["categoryChange", "templatePaused"].forEach((key) => {
+    const t = fb[key];
+    if (!t?.enabled) return;
+    if (key === "templatePaused" && t.mode !== "select") {
+      if (cc.template) {
+        const footer = [cc.template.footer, OPT_OUT_LINE].filter(Boolean).join(" · ");
+        slides.push({ key: "paused-dup", label: "Template paused · Auto duplicate", channel: "whatsapp", template: { ...cc.template, footer }, variableMap: cc.variableMap || {} });
+      }
+      return;
+    }
+    (t.levels || []).forEach((l, i) => {
+      if (l.template) slides.push({ key: `${key}-${l.id}`, label: `${TRIGGERS[key].short} · Fallback ${i + 1}`, channel: l.channel, template: l.template, variableMap: l.variableMap || {} });
+    });
+  });
+  return slides;
+}
+
+function TextBubble({ template, channel }) {
+  return (
+    <div className="rounded-lg bg-slate-100 p-3" data-testid="text-template-preview">
+      <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-text-muted">{channel.toUpperCase()}</div>
+      <div className="whitespace-pre-wrap rounded-md bg-white p-2.5 text-[12px] text-text-primary shadow-sm">{template.body || template.text || template.name}</div>
+    </div>
+  );
+}
+
+export function SlidePreview({ slide }) {
+  return slide.channel === "whatsapp"
+    ? <TemplatePreview template={slide.template} variableMap={slide.variableMap} />
+    : <TextBubble template={slide.template} channel={slide.channel} />;
+}
+
+// Swipe or use ‹ › to move between the primary and fallback previews.
+export function PreviewCarousel({ slides, index, onIndex }) {
+  const touchX = useRef(null);
+  if (slides.length < 2) return null;
+  const go = (d) => onIndex((index + d + slides.length) % slides.length);
+  return (
+    <div
+      className="mb-3 flex items-center gap-2 rounded-md border border-border bg-slate-50 px-2 py-1.5"
+      data-testid="preview-carousel"
+      onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }}
+      onTouchEnd={(e) => {
+        if (touchX.current == null) return;
+        const dx = e.changedTouches[0].clientX - touchX.current;
+        if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
+        touchX.current = null;
+      }}
+    >
+      <button type="button" aria-label="Previous preview" data-testid="preview-prev" onClick={() => go(-1)} className="rounded p-0.5 text-text-secondary hover:bg-slate-200"><ChevronLeft size={16} /></button>
+      <div className="min-w-0 flex-1 text-center">
+        <div className="truncate text-[11.5px] font-semibold text-text-primary" data-testid="preview-slide-label">{slides[index].label}</div>
+        <div className="mt-0.5 flex justify-center gap-1">
+          {slides.map((s, i) => (
+            <button key={s.key} type="button" aria-label={`Show ${s.label}`} onClick={() => onIndex(i)} className={`h-1.5 rounded-full transition-all ${i === index ? "w-4 bg-primary" : "w-1.5 bg-slate-300"}`} />
+          ))}
+        </div>
+      </div>
+      <span className="text-[10.5px] text-text-muted">{index + 1}/{slides.length}</span>
+      <button type="button" aria-label="Next preview" data-testid="preview-next" onClick={() => go(1)} className="rounded p-0.5 text-text-secondary hover:bg-slate-200"><ChevronRight size={16} /></button>
+    </div>
+  );
+}

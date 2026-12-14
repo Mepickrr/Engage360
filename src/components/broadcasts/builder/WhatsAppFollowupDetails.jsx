@@ -1,6 +1,6 @@
 import React from "react";
 import { WABA_NUMBERS } from "@/components/flows/builder/nodes/WhatsAppNode/data/mockTemplates";
-import { FallbackTemplateSection } from "@/components/flows/builder/nodes/WhatsAppNode/WhatsAppRightPanel";
+import FallbackLevels from "./FallbackLevels";
 import { useBroadcastBuilderStore } from "@/store/broadcastBuilderStore";
 
 const WABA_QUALITY_META = {
@@ -183,26 +183,7 @@ export default function WhatsAppFollowupDetails({ step }) {
         )}
       </div>
 
-      {cc.template && (
-        <div>
-          <FallbackTemplateSection data={cc} patch={patch} />
-          <p className="text-[11px] text-text-muted mt-1">
-            Meta pauses deliverability of templates after a certain point to enhance user experience. Choose a fallback template to send when the primary template delivery is paused.
-          </p>
-          {cc.fallback?.enabled && (
-            <label className="flex items-center justify-between text-[13px] font-medium text-text-primary mt-2">
-              Fallback Template Category Change
-              <input
-                type="checkbox"
-                data-testid="fallback-category-change-toggle"
-                checked={!!cc.fallback?.categoryChangeEnabled}
-                onChange={(e) => patch({ fallback: { ...cc.fallback, categoryChangeEnabled: e.target.checked } })}
-                className="accent-primary"
-              />
-            </label>
-          )}
-        </div>
-      )}
+      {cc.template && <FallbackLevels cc={cc} patch={patch} pricingLabel="Broadcast" />}
 
       <div>
         <label className="flex items-center justify-between text-[13px] font-medium text-text-primary">

@@ -72,21 +72,54 @@ describe("WhatsAppBroadcastDetails", () => {
     expect(getStep().channel_config.campaignSmartRetry.windowHours).toBe(72);
   });
 
-  it("Fallback section only renders once a template is selected, and Category Change only once fallback is enabled", () => {
+  it("Fallbacks render once a template is selected; category change adds up to 4 levels in tabs, each with channel, sender, template and UTM", () => {
     useBroadcastBuilderStore.getState().addPrimaryStep("whatsapp");
     const { rerender } = render(<WhatsAppBroadcastDetails step={getStep()} />);
-    expect(screen.queryByText("Fallback Template")).not.toBeInTheDocument();
+    const r = () => rerender(<WhatsAppBroadcastDetails step={getStep()} />);
+    expect(screen.queryByTestId("fallback-levels")).not.toBeInTheDocument();
 
     useBroadcastBuilderStore.getState().updateStepChannelConfig(getStep().id, { template: { name: "t1" } });
-    rerender(<WhatsAppBroadcastDetails step={getStep()} />);
-    expect(screen.getByText("Fallback Template")).toBeInTheDocument();
-    expect(screen.queryByTestId("fallback-category-change-toggle")).not.toBeInTheDocument();
+    r();
+    expect(screen.getByTestId("fallback-levels")).toBeInTheDocument();
+    expect(screen.queryByTestId("fallback-categoryChange-levels")).not.toBeInTheDocument();
 
-    useBroadcastBuilderStore.getState().updateStepChannelConfig(getStep().id, {
-      fallback: { ...getStep().channel_config.fallback, enabled: true },
-    });
-    rerender(<WhatsAppBroadcastDetails step={getStep()} />);
-    expect(screen.getByTestId("fallback-category-change-toggle")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("fallback-category-change-toggle"));
+    r();
+    expect(screen.getByTestId("fallback-categoryChange-tab-1")).toHaveTextContent("Fallback 1");
+    expect(screen.getByTestId("fallback-categoryChange-level-select-template")).toBeInTheDocument();
+    for (let i = 0; i < 3; i++) { fireEvent.click(screen.getByTestId("fallback-categoryChange-add")); r(); }
+    expect(getStep().channel_config.fallbacks.categoryChange.levels).toHaveLength(4);
+    expect(screen.getByTestId("fallback-categoryChange-add")).toBeDisabled();
+    expect(screen.getByTestId("fallback-categoryChange-tab-4")).toHaveAttribute("aria-selected", "true");
+
+    // SMS swaps the sender list and uses a template dropdown instead of the gallery
+    fireEvent.change(screen.getByLabelText("Fallback 4 channel"), { target: { value: "sms" } });
+    r();
+    fireEvent.change(screen.getByLabelText("Fallback 4 template"), { target: { value: "sms_001" } });
+    r();
+    expect(getStep().channel_config.fallbacks.categoryChange.levels[3]).toMatchObject({ channel: "sms", template: { id: "sms_001" } });
+
+    fireEvent.click(screen.getByTestId("fallback-categoryChange-level-utm-toggle"));
+    r();
+    fireEvent.change(screen.getByLabelText("Fallback 4 Campaign source"), { target: { value: "kwikengage" } });
+    r();
+    expect(getStep().channel_config.fallbacks.categoryChange.levels[3].utm).toEqual({ enabled: true, source: "kwikengage" });
+    expect(getStep().channel_config.fallbacks.categoryChange.levels[0].utm.enabled).toBe(false);
+  });
+
+  it("template pausing defaults to auto-duplicate with opt-out; 'Select template…' shows the fallback tabs", () => {
+    useBroadcastBuilderStore.getState().addPrimaryStep("whatsapp");
+    useBroadcastBuilderStore.getState().updateStepChannelConfig(getStep().id, { template: { name: "t1" } });
+    const { rerender } = render(<WhatsAppBroadcastDetails step={getStep()} />);
+    const r = () => rerender(<WhatsAppBroadcastDetails step={getStep()} />);
+    fireEvent.click(screen.getByTestId("fallback-template-paused-toggle"));
+    r();
+    expect(screen.getByTestId("fallback-paused-mode-duplicate")).toBeChecked();
+    expect(screen.queryByTestId("fallback-templatePaused-levels")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("fallback-paused-mode-select"));
+    r();
+    expect(getStep().channel_config.fallbacks.templatePaused.mode).toBe("select");
+    expect(screen.getByTestId("fallback-templatePaused-levels")).toBeInTheDocument();
   });
 
   it("Validity Window defaults to standard 10 minutes and switches to a custom input", () => {

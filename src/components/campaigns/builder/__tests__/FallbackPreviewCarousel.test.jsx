@@ -1,0 +1,43 @@
+import React from "react";
+import { render, screen, fireEvent } from "@testing-library/react";
+import CampaignContentPanel from "../CampaignContentPanel";
+import { useCampaignBuilderStore } from "@/store/campaignBuilderStore";
+import { buildPreviewSlides, OPT_OUT_LINE } from "../FallbackLevels";
+
+const primary = { name: "black_friday", header: { type: "none" }, body: "Hi {{1}}", footer: "Shop now", buttons: [] };
+const sms = { id: "sms_001", name: "product", body: "Hurry, almost sold out!" };
+
+describe("fallback previews", () => {
+  test("slides: primary, then auto-duplicate (opt-out footer) and each fallback with a template", () => {
+    const slides = buildPreviewSlides({
+      template: primary,
+      fallbacks: {
+        categoryChange: { enabled: true, levels: [{ id: "a", channel: "sms", template: sms }, { id: "b", channel: "whatsapp", template: null }] },
+        templatePaused: { enabled: true, mode: "duplicate", levels: [] },
+      },
+    });
+    expect(slides.map((s) => s.label)).toEqual(["Primary", "Category change · Fallback 1", "Template paused · Auto duplicate"]);
+    expect(slides[2].template.footer).toBe(`Shop now · ${OPT_OUT_LINE}`);
+  });
+
+  test("right panel swipes between previews with ‹ › and shows no carousel for a single template", () => {
+    useCampaignBuilderStore.getState().reset();
+    useCampaignBuilderStore.getState().addPrimaryStep("whatsapp");
+    const id = useCampaignBuilderStore.getState().sequence[0].id;
+    useCampaignBuilderStore.getState().updateStepChannelConfig(id, { template: primary });
+    const { rerender } = render(<CampaignContentPanel step={useCampaignBuilderStore.getState().sequence[0]} />);
+    expect(screen.queryByTestId("preview-carousel")).not.toBeInTheDocument();
+
+    useCampaignBuilderStore.getState().updateStepChannelConfig(id, {
+      fallbacks: { categoryChange: { enabled: true, levels: [{ id: "a", channel: "sms", template: sms }] } },
+    });
+    rerender(<CampaignContentPanel step={useCampaignBuilderStore.getState().sequence[0]} />);
+    expect(screen.getByTestId("preview-slide-label")).toHaveTextContent("Primary");
+    expect(screen.getByTestId("template-preview-mode")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("preview-next"));
+    expect(screen.getByTestId("preview-slide-label")).toHaveTextContent("Category change · Fallback 1");
+    expect(screen.getByTestId("text-template-preview")).toHaveTextContent("Hurry, almost sold out!");
+    fireEvent.click(screen.getByTestId("preview-next"));
+    expect(screen.getByTestId("preview-slide-label")).toHaveTextContent("Primary");
+  });
+});
