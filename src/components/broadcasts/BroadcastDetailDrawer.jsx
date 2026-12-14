@@ -29,6 +29,7 @@ const STATUS_STYLES = {
   running: { label: "Running", bg: "bg-blue-50", fg: "text-blue-800", dot: "bg-blue-600" },
   scheduled: { label: "Scheduled", bg: "bg-amber-50", fg: "text-amber-800", dot: "bg-amber-500" },
   stopped: { label: "Stopped", bg: "bg-rose-50", fg: "text-rose-700", dot: "bg-rose-600" },
+  paused: { label: "Paused", bg: "bg-amber-100", fg: "text-amber-800", dot: "bg-amber-700" },
 };
 
 export function BroadcastStatusPill({ status }) {
@@ -336,17 +337,30 @@ export default function BroadcastDetailDrawer({ broadcast, open, onOpenChange })
           <SheetDescription className="sr-only">
             Details, timing, audience, delivery and return for {b.name}.
           </SheetDescription>
-          <div className="mt-3 flex items-center gap-2">
-            <BroadcastStatusPill status={b.status} />
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {b.stoppedReason ? (
+              <span
+                data-testid="broadcast-status-with-reason"
+                className="inline-flex items-stretch rounded-full bg-amber-100 text-amber-800 text-[12px] font-semibold overflow-hidden"
+              >
+                <span className="inline-flex items-center gap-1.5 pl-2.5 pr-2 py-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-700" />
+                  {(STATUS_STYLES[b.status] || STATUS_STYLES.paused).label}
+                </span>
+                <span
+                  data-testid="broadcast-stopped-reason"
+                  className="inline-flex items-center gap-1.5 pl-2 pr-3 py-1 border-l border-amber-200"
+                >
+                  <Wallet className="w-3.5 h-3.5" />
+                  {b.stoppedReason}
+                </span>
+              </span>
+            ) : (
+              <BroadcastStatusPill status={b.status} />
+            )}
             <WhatsAppPill />
             {b.channels?.includes("sms") && <SmsPill />}
             {changed && <CategoryChangeBadge templates={b.templates} />}
-            {b.stoppedReason && (
-              <span data-testid="broadcast-stopped-reason" className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] font-medium bg-rose-50 text-rose-700">
-                <Wallet className="w-3.5 h-3.5" />
-                {b.stoppedReason}
-              </span>
-            )}
           </div>
         </div>
 
@@ -396,6 +410,14 @@ export default function BroadcastDetailDrawer({ broadcast, open, onOpenChange })
                 </span>
               </Field>
             </div>
+            {b.stoppedNote && (
+              <p
+                data-testid="broadcast-stopped-note"
+                className="mt-4 rounded-md bg-amber-50 border border-amber-100 px-3 py-2.5 text-[13px] leading-relaxed text-amber-800"
+              >
+                {b.stoppedNote}
+              </p>
+            )}
           </Section>
 
           <Section title="Audience" testId="broadcast-section-audience">

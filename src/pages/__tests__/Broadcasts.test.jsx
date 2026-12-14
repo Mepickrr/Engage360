@@ -130,4 +130,15 @@ describe("BroadcastsPage", () => {
     expect(within(drawer).queryByTestId("broadcast-preview-expand")).not.toBeInTheDocument();
     expect(within(drawer).getAllByText("SMS").length).toBeGreaterThan(0);
   });
+  it("the low-balance broadcast shows the joined Paused | Low wallet balance pill and the reason note", () => {
+    render(<MemoryRouter><BroadcastsPage /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId("broadcasts-row-271671"));
+    const drawer = screen.getByTestId("broadcast-detail-drawer");
+    const pill = within(drawer).getByTestId("broadcast-status-with-reason");
+    expect(pill).toHaveTextContent("Paused");
+    expect(within(pill).getByTestId("broadcast-stopped-reason")).toHaveTextContent("Low wallet balance");
+    expect(within(drawer).getByTestId("broadcast-stopped-note")).toHaveTextContent(
+      "Meta changed this template's category from Utility to Marketing, and the wallet balance was not enough to send the remaining messages at the Marketing rate."
+    );
+  });
 });

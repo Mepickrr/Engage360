@@ -165,7 +165,8 @@ describe("ofd low-balance broadcast", () => {
   const slots = (step) => step.groups.flatMap((g) => g.slots);
 
   test("data: primary template active (re-categorised) → category Fallback 1 stopped on low balance; pausing never ran; follow-ups cut short", () => {
-    expect(lb.status).toBe("stopped");
+    expect(lb.status).toBe("paused");
+    expect(lb.stoppedReason).toBe("Low wallet balance");
     const [primary, fu1, fu2] = lb.sequence;
     const [main] = primary.groups[0].slots;
     expect(main.status).toBe("active");

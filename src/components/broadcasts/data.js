@@ -393,8 +393,10 @@ const OFD_LOW_BALANCE_BROADCAST = sequenceBroadcast(
   {
     id: "271671",
     name: "13-DEC-2026-OFD-LOW-BALANCE",
-    status: "stopped",
-    stoppedReason: LOW_BALANCE,
+    status: "paused",
+    stoppedReason: "Low wallet balance",
+    stoppedNote:
+      "Meta changed this template's category from Utility to Marketing, and the wallet balance was not enough to send the remaining messages at the Marketing rate.",
     channel: "whatsapp",
     channels: ["whatsapp", "sms"],
     templateName: "out_for_delivery_eta",
