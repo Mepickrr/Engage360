@@ -21,13 +21,30 @@ const BTN_ICON = { URL: ExternalLink, PHONE_NUMBER: Phone, PHONE: Phone, COPY_CO
 const extractVars = (text) => [...new Set([...(text || "").matchAll(/\{\{([^}]+)\}\}/g)].map((m) => m[1]))];
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-// Initial mapping: what the node already saved, else the template's own variableMap, else the variable itself if it names an attribute.
+// The template's predefined mapping, read the same way the gallery card preview reads it:
+// Templates-page { $1: { attribute, fallback } } (top level or under `preview`), or flow-style variableMap { $1: "attr" | ["attr"] }.
+function predefinedMapping(template) {
+  const src = template.preview && !Array.isArray(template.preview.variables) && template.preview.variables ? template.preview : template;
+  const objectMap = src.variables && !Array.isArray(src.variables) ? src.variables : {};
+  const vm = template.variableMap || {};
+  return (v) => {
+    const o = objectMap[v];
+    const raw = vm[v];
+    const attribute = (Array.isArray(raw) ? raw.find(Boolean) : raw) || (typeof o === "string" ? o : o?.attribute) || "";
+    return { attribute, fallback: (o && typeof o === "object" && o.fallback) || "" };
+  };
+}
+
+// Initial mapping: what the node already saved, else the template's predefined mapping (as shown in its preview),
+// else the variable itself if it names an attribute. A predefined attribute outside the list is kept as a custom value.
 function initialVariables(template, saved) {
+  const predefined = predefinedMapping(template);
   return Object.fromEntries(extractVars(template.body).map((v) => {
     if (saved?.variables?.[v]) return [v, saved.variables[v]];
-    const raw = template.variableMap?.[v];
-    const attr = (Array.isArray(raw) ? raw.find(Boolean) : raw) || (ATTR_LABEL[v] ? v : "");
-    return [v, { attribute: attr, custom: "", fallback: "" }];
+    const { attribute, fallback } = predefined(v);
+    const attr = attribute || (ATTR_LABEL[v] ? v : "");
+    if (attr && !ATTR_LABEL[attr]) return [v, { attribute: CUSTOM, custom: attr, fallback }];
+    return [v, { attribute: attr, custom: "", fallback }];
   }));
 }
 
