@@ -78,7 +78,7 @@ describe("WhatsAppBroadcastDetails", () => {
     const r = () => rerender(<WhatsAppBroadcastDetails step={getStep()} />);
     expect(screen.queryByTestId("fallback-levels")).not.toBeInTheDocument();
 
-    useCampaignBuilderStore.getState().updateStepChannelConfig(getStep().id, { template: { name: "t1" } });
+    useCampaignBuilderStore.getState().updateStepChannelConfig(getStep().id, { template: { name: "t1", category: "Utility" } });
     r();
     expect(screen.getByTestId("fallback-levels")).toBeInTheDocument();
     expect(screen.queryByTestId("fallback-categoryChange-levels")).not.toBeInTheDocument();
@@ -109,7 +109,7 @@ describe("WhatsAppBroadcastDetails", () => {
 
   it("every fallback tab offers auto-duplicate with opt-out next to Select template; pausing defaults to duplicate, category change to select", () => {
     useCampaignBuilderStore.getState().addPrimaryStep("whatsapp");
-    useCampaignBuilderStore.getState().updateStepChannelConfig(getStep().id, { template: { name: "t1" } });
+    useCampaignBuilderStore.getState().updateStepChannelConfig(getStep().id, { template: { name: "t1", category: "Utility" } });
     const { rerender } = render(<WhatsAppBroadcastDetails step={getStep()} />);
     const r = () => rerender(<WhatsAppBroadcastDetails step={getStep()} />);
 
@@ -127,16 +127,31 @@ describe("WhatsAppBroadcastDetails", () => {
     expect(getStep().channel_config.fallbacks.templatePaused.levels.map((l) => l.mode)).toEqual(["duplicate", "select"]);
     expect(screen.getByTestId("fallback-templatePaused-level-select-template")).toBeInTheDocument();
 
+    // Category change: no auto-duplicate option, straight to Select template
     fireEvent.click(screen.getByTestId("fallback-category-change-toggle"));
     r();
-    expect(screen.getByTestId("fallback-categoryChange-level-mode-select")).toBeChecked();
-    expect(screen.getByTestId("fallback-categoryChange-level-mode-duplicate")).toBeInTheDocument();
-    expect(screen.getByTestId("fallback-categoryChange-levels")).toHaveTextContent("We copy the original template");
+    expect(screen.queryByTestId("fallback-categoryChange-level-mode-duplicate")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("fallback-categoryChange-level-mode-select")).not.toBeInTheDocument();
+    expect(screen.getByTestId("fallback-categoryChange-level-select-template")).toBeInTheDocument();
+    expect(screen.getByTestId("fallback-categoryChange-levels")).not.toHaveTextContent("Reply STOP to opt out");
 
     // Non-WhatsApp channels have no duplicate option
-    fireEvent.change(screen.getByLabelText("Fallback 1 channel"), { target: { value: "sms" } });
+    fireEvent.change(screen.getAllByLabelText("Fallback 2 channel")[0], { target: { value: "sms" } });
     r();
-    expect(screen.queryByTestId("fallback-categoryChange-level-mode-duplicate")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("fallback-templatePaused-level-mode-duplicate")).not.toBeInTheDocument();
+  });
+
+  it("'Fallback on template category change' only shows for a Utility primary template", () => {
+    const Store = useCampaignBuilderStore;
+    Store.getState().addPrimaryStep("whatsapp");
+    Store.getState().updateStepChannelConfig(getStep().id, { template: { name: "promo", category: "Marketing" } });
+    const { rerender } = render(<WhatsAppBroadcastDetails step={getStep()} />);
+    expect(screen.queryByTestId("fallback-category-change-toggle")).not.toBeInTheDocument();
+    expect(screen.getByTestId("fallback-template-paused-toggle")).toBeInTheDocument();
+    // catalog templates keep the purpose in category and the real category in type
+    Store.getState().updateStepChannelConfig(getStep().id, { template: { name: "ofd", category: "Journeys", type: "Utility" } });
+    rerender(<WhatsAppBroadcastDetails step={getStep()} />);
+    expect(screen.getByTestId("fallback-category-change-toggle")).toBeInTheDocument();
   });
 
   it("Validity Window defaults to standard 10 minutes and switches to a custom input", () => {

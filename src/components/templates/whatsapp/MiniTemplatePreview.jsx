@@ -57,9 +57,13 @@ export default function MiniTemplatePreview({ template, bodyLines = 4, maxButton
       <div className="overflow-hidden rounded-md rounded-tl-none bg-white shadow-[0_1px_1px_rgba(0,0,0,0.1)]">
         {["image", "video", "document"].includes(header.type) && (
           <div className="p-1 pb-0">
-            <div className="flex h-[52px] items-center justify-center rounded bg-slate-200 text-slate-400">
-              <MediaIcon size={16} />
-            </div>
+            {header.type === "image" && header.url ? (
+              <img src={header.url} alt="" data-testid="mini-header-image" className="h-[52px] w-full rounded bg-slate-200 object-cover" />
+            ) : (
+              <div className="flex h-[52px] items-center justify-center rounded bg-slate-200 text-slate-400">
+                <MediaIcon size={16} />
+              </div>
+            )}
           </div>
         )}
         <div className="px-2 py-1.5">

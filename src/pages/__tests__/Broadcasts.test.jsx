@@ -86,10 +86,11 @@ describe("BroadcastsPage", () => {
       "Broadcast", "Channel", "Status", "Sent", "Delivered", "Read", "Clicked",
       "Orders", "Revenue", "Spent", "ROI", "Actions",
     ]);
-    expect(screen.getAllByTestId(/^broadcasts-row-/)).toHaveLength(5);
+    expect(screen.getAllByTestId(/^broadcasts-row-/)).toHaveLength(7);
 
     fireEvent.click(screen.getByTestId("broadcasts-filter-changed"));
     expect(screen.getAllByTestId(/^broadcasts-row-/).map((el) => el.dataset.testid)).toEqual([
+      "broadcasts-row-271688",
       "broadcasts-row-271606",
       "broadcasts-row-271355",
     ]);
@@ -118,5 +119,14 @@ describe("BroadcastsPage", () => {
     // clicking the icon must not open the drawer
     fireEvent.click(screen.getByTestId("broadcasts-spent-info-271606"));
     expect(screen.queryByTestId("broadcast-detail-drawer")).toBeNull();
+  });
+  it("the ofd broadcast drawer shows the structured message preview (and WhatsApp + SMS channels)", () => {
+    render(<MemoryRouter><BroadcastsPage /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId("broadcasts-row-271688"));
+    const drawer = screen.getByTestId("broadcast-detail-drawer");
+    expect(within(drawer).getByTestId("message-preview-sequence")).toBeInTheDocument();
+    expect(within(drawer).queryByTestId("broadcast-preview-carousel")).not.toBeInTheDocument();
+    expect(within(drawer).queryByTestId("broadcast-preview-expand")).not.toBeInTheDocument();
+    expect(within(drawer).getAllByText("SMS").length).toBeGreaterThan(0);
   });
 });

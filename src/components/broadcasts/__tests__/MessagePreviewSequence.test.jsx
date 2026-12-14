@@ -1,0 +1,159 @@
+import React from "react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
+import MessagePreviewSequence from "../MessagePreviewSequence";
+import { BROADCASTS } from "../data";
+
+const ofd = BROADCASTS.find((b) => b.id === "271688");
+
+describe("ofd broadcast data", () => {
+  test("multichannel sequence: WhatsApp primary (2 category-change + 2 pausing fallbacks), WhatsApp + SMS follow-ups 6 hr after failure", () => {
+    expect(ofd.sequence.map((s) => [s.label, s.channel, s.smartRetry])).toEqual([
+      ["Primary", "whatsapp", true], ["Follow-up 1", "whatsapp", true], ["Follow-up 2", "sms", false],
+    ]);
+    const [primary, fu1, fu2] = ofd.sequence;
+    expect(primary.groups.map((g) => [g.id, g.slots.length])).toEqual([["primary", 1], ["categoryChange", 2], ["templatePaused", 2]]);
+    [fu1, fu2].forEach((s) => expect(s.condition).toBe("6 hr after · Primary broadcast failed"));
+    const names = ofd.sequence.flatMap((s) => s.groups.flatMap((g) => g.slots.map((sl) => sl.name)));
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  test("every slot's retry attempts add up to its category volumes", () => {
+    ofd.sequence.flatMap((s) => s.groups.flatMap((g) => g.slots)).forEach((sl) => {
+      ["sent", "delivered", "clicked"].forEach((k) => {
+        const byCat = Object.values(sl.byCategory).reduce((t, v) => t + v[k], 0);
+        expect(sl.attempts.reduce((t, a) => t + a[k], 0)).toBe(byCat);
+      });
+    });
+  });
+
+  test("top-level totals come from the sequence; failures add up to undelivered", () => {
+    expect(Object.values(ofd.failures).reduce((a, b) => a + b, 0)).toBe(ofd.sent - ofd.delivered);
+    expect(ofd.templates.map((t) => t.category)).toEqual(["utility", "marketing"]);
+    expect(ofd.templates[1].sent).toBe(14);
+  });
+});
+
+describe("MessagePreviewSequence", () => {
+  beforeEach(() => render(<MessagePreviewSequence sequence={ofd.sequence} />));
+
+  test("Primary step and Primary group are preselected: first send time, Utility + small Marketing volume, retry split", () => {
+    expect(screen.getByTestId("preview-step-primary")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("preview-group-primary")).toHaveAttribute("aria-selected", "true");
+    const slot = screen.getByTestId("preview-slot-primary-1");
+    expect(within(slot).getByTestId("slot-first-sent")).toHaveTextContent("14 Dec 2026, 09:00 AM");
+    expect(within(slot).getByTestId("cat-utility-sent")).toHaveTextContent("18,420");
+    expect(within(slot).getByTestId("cat-marketing-sent")).toHaveTextContent("14");
+    expect(within(slot).getByTestId("cat-total-sent")).toHaveTextContent("18,434");
+    // collapsed: only what smart retry re-sent (1,060 + 340) and delivered (712 + 190)
+    expect(within(slot).getByTestId("retry-total-retry-rounds")).toHaveTextContent("2");
+    expect(within(slot).getByTestId("retry-total-retried")).toHaveTextContent("1,400");
+    expect(within(slot).getByTestId("retry-total-delivered")).toHaveTextContent("902");
+    expect(within(slot).getByTestId("retry-total-delivered")).toHaveTextContent("64.4%");
+    expect(within(slot).getByTestId("retry-total-still-failed")).toHaveTextContent("498");
+    expect(within(slot).queryByTestId("retry-breakdown")).not.toBeInTheDocument();
+    fireEvent.click(within(slot).getByTestId("retry-summary-toggle"));
+    expect(within(slot).getByTestId("retry-row-First attempt")).toHaveTextContent("(before retry)17,034");
+    expect(within(slot).getByTestId("retry-row-Smart retry 1")).toBeInTheDocument();
+    fireEvent.click(within(slot).getByTestId("retry-summary-toggle"));
+    expect(within(slot).queryByTestId("retry-breakdown")).not.toBeInTheDocument();
+  });
+
+  test("category change: Fallback 1 is Utility-only and Paused; Fallback 2 never ran", () => {
+    fireEvent.click(screen.getByTestId("preview-group-categoryChange"));
+    let slot = screen.getByTestId("preview-slot-categoryChange-1");
+    expect(within(slot).getByTestId("slot-status")).toHaveTextContent("Paused");
+    expect(within(slot).getByTestId("slot-first-sent")).toHaveTextContent("09:42 AM");
+    expect(within(slot).queryByTestId("cat-marketing-sent")).not.toBeInTheDocument();
+    expect(within(slot).getByTestId("slot-retry-table")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("fallback-step-categoryChange-2"));
+    slot = screen.getByTestId("preview-slot-categoryChange-2");
+    expect(within(slot).getByTestId("slot-first-sent")).toHaveTextContent("Not sent");
+    expect(within(slot).getByTestId("slot-not-run")).toBeInTheDocument();
+    expect(within(slot).queryByTestId("slot-category-table")).not.toBeInTheDocument();
+  });
+
+  test("template pausing: Fallback 1 Disabled, Fallback 2 Active with sent/delivered/read/clicked by attempt", () => {
+    fireEvent.click(screen.getByTestId("preview-group-templatePaused"));
+    expect(within(screen.getByTestId("preview-slot-templatePaused-1")).getByTestId("slot-status")).toHaveTextContent("Disabled");
+    fireEvent.click(screen.getByTestId("fallback-step-templatePaused-2"));
+    const slot = screen.getByTestId("preview-slot-templatePaused-2");
+    expect(within(slot).getByTestId("slot-status")).toHaveTextContent("Active");
+    expect(within(slot).getByTestId("slot-first-sent")).toHaveTextContent("12:40 PM");
+    expect(within(slot).getByTestId("retry-total-retried")).toHaveTextContent("330");
+    expect(within(slot).getByTestId("retry-total-delivered")).toHaveTextContent("231");
+    expect(within(slot).getByTestId("retry-total-still-failed")).toHaveTextContent("99");
+    fireEvent.click(within(slot).getByTestId("retry-summary-toggle"));
+    expect(within(slot).getByTestId("retry-row-Smart retry 2")).toHaveTextContent("Smart retry 2804128539");
+  });
+
+  test("follow-up tabs show their condition; SMS has no read count and no smart retry", () => {
+    fireEvent.click(screen.getByTestId("preview-step-followup-1"));
+    expect(screen.getByTestId("step-condition")).toHaveTextContent("6 hr after · Primary broadcast failed");
+    expect(screen.getByTestId("step-condition")).toHaveTextContent("Smart retry on");
+    expect(screen.queryByTestId("preview-group-primary")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("preview-step-followup-2"));
+    expect(screen.getByTestId("step-condition")).toHaveTextContent("Smart retry off");
+    expect(screen.getByTestId("cat-sms-read")).toHaveTextContent("—");
+    expect(screen.queryByTestId("slot-retry-table")).not.toBeInTheDocument();
+  });
+});
+
+describe("BF sale broadcast", () => {
+  const bf = BROADCASTS.find((b) => b.id === "271652");
+
+  test("data: max-price primary (paused) + 1 auto-duplicate pausing fallback; follow-up 2 hr after failure with 3 different pausing fallbacks", () => {
+    const [primary, fu] = bf.sequence;
+    expect(bf.sequence).toHaveLength(2);
+    expect(primary.groups.map((g) => [g.id, g.slots.length])).toEqual([["primary", 1], ["templatePaused", 1]]);
+    expect(fu.condition).toBe("2 hr after · Primary broadcast failed");
+    expect(fu.smartRetry).toBe(true);
+    const fbs = fu.groups[1].slots;
+    expect(new Set(fbs.map((f) => f.name)).size).toBe(3);
+    expect([fu.groups[0].slots[0], ...fbs].map((sl) => [sl.status, !!sl.firstSentAt])).toEqual([
+      ["disabled", true], ["disabled", true], ["active", true], ["active", false],
+    ]);
+    // only Marketing ran, so no false Utility → Marketing change
+    expect(bf.templates.map((t) => t.category)).toEqual(["marketing"]);
+    bf.sequence.flatMap((s) => s.groups.flatMap((g) => g.slots)).forEach((sl) =>
+      ["sent", "delivered", "read", "clicked"].forEach((k) =>
+        expect(sl.attempts.reduce((t, a) => t + a[k], 0)).toBe(Object.values(sl.byCategory).reduce((t, v) => t + v[k], 0))));
+  });
+
+  test("UI: primary is paused with a max price; the pausing fallback is the same template with opt-out button + footer", () => {
+    render(<MessagePreviewSequence sequence={bf.sequence} />);
+    let slot = screen.getByTestId("preview-slot-primary-1");
+    expect(within(slot).getByTestId("slot-status")).toHaveTextContent("Paused");
+    expect(within(slot).getByTestId("slot-max-price")).toHaveTextContent("Max ₹1.00");
+    expect(within(slot).getByTestId("slot-max-price-note")).toHaveTextContent("average of ₹0.82");
+    expect(within(slot).getByTestId("slot-preview-image")).toBeInTheDocument();
+    expect(within(slot).getByTestId("cat-marketing-sent")).toHaveTextContent("52,400");
+    expect(within(slot).getByTestId("retry-total-retried")).toHaveTextContent("3,500");
+    expect(within(slot).getByTestId("retry-total-delivered")).toHaveTextContent("1,816");
+    const primaryBody = within(slot).getByTestId("slot-preview").textContent;
+
+    fireEvent.click(screen.getByTestId("preview-group-templatePaused"));
+    slot = screen.getByTestId("preview-slot-templatePaused-1");
+    expect(within(slot).getByTestId("slot-auto-duplicate")).toBeInTheDocument();
+    expect(within(slot).getByTestId("slot-first-sent")).toHaveTextContent("07:25 PM");
+    const preview = within(slot).getByTestId("slot-preview");
+    expect(preview).toHaveTextContent("Reply STOP to opt out");
+    expect(preview).toHaveTextContent("Reply stop to unsubscribe");
+    expect(preview.textContent.startsWith(primaryBody.replace(/now.*$/, "").slice(0, 40))).toBe(true);
+    expect(within(slot).getByTestId("slot-retry-table")).toBeInTheDocument();
+  });
+
+  test("UI: follow-up main template disabled, Fallback 2 active, Fallback 3 not used", () => {
+    render(<MessagePreviewSequence sequence={bf.sequence} />);
+    fireEvent.click(screen.getByTestId("preview-step-followup-1"));
+    expect(screen.getByTestId("preview-group-primary")).toHaveTextContent("Main template");
+    expect(within(screen.getByTestId("preview-slot-primary-1")).getByTestId("slot-status")).toHaveTextContent("Disabled");
+    fireEvent.click(screen.getByTestId("preview-group-templatePaused"));
+    expect(screen.getByTestId("fallback-step-templatePaused-3")).toHaveTextContent("not run");
+    fireEvent.click(screen.getByTestId("fallback-step-templatePaused-2"));
+    expect(within(screen.getByTestId("preview-slot-templatePaused-2")).getByTestId("slot-status")).toHaveTextContent("Active");
+    fireEvent.click(screen.getByTestId("fallback-step-templatePaused-3"));
+    expect(within(screen.getByTestId("preview-slot-templatePaused-3")).getByTestId("slot-not-run")).toBeInTheDocument();
+  });
+});

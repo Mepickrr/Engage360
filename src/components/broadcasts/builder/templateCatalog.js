@@ -1,10 +1,12 @@
 import { MOCK_TEMPLATES } from "@/data/mockTemplates";
 import { MAX_PRICE_SAMPLE_TEMPLATES } from "@/data/maxPriceSampleTemplates";
+import { SAMPLE_WHATSAPP_TEMPLATES } from "@/data/sampleWhatsAppTemplates";
 
 // Max-price marketing samples first so they're easy to find in the gallery.
 export const WHATSAPP_CATALOG_TEMPLATES = [
   ...MAX_PRICE_SAMPLE_TEMPLATES,
   ...MOCK_TEMPLATES.filter((t) => t.channel === "whatsapp"),
+  ...SAMPLE_WHATSAPP_TEMPLATES,
 ];
 
 const BUTTON_TYPE_MAP = { url: "URL", quick_reply: "QUICK_REPLY", phone: "PHONE_NUMBER", copy_code: "COPY_CODE" };

@@ -30,9 +30,26 @@ describe("TEMPLATE_STYLE_CONFIGS", () => {
     expect(TEMPLATE_STYLE_CONFIGS.collect_input.fields).toBeNull();
   });
 
-  it("standard reuses the 6 existing MOCK_TEMPLATES plus the 2 max-price marketing samples", () => {
-    expect(TEMPLATE_STYLE_CONFIGS.standard.mockTemplates.length).toBe(8);
-    expect(TEMPLATE_STYLE_CONFIGS.standard.mockTemplates.filter((t) => t.maxPrice)).toHaveLength(2);
+  it("standard reuses the 6 existing MOCK_TEMPLATES, the 2 max-price samples and the 10 utility/marketing samples", () => {
+    const list = TEMPLATE_STYLE_CONFIGS.standard.mockTemplates;
+    expect(list.length).toBe(18);
+    expect(list.filter((t) => t.maxPrice)).toHaveLength(2);
+    const samples = list.filter((t) => t.id.startsWith("tpl_sample_"));
+    const util = samples.filter((t) => t.category === "Utility");
+    const mkt = samples.filter((t) => t.category === "Marketing");
+    expect(util).toHaveLength(5);
+    expect(mkt).toHaveLength(5);
+    util.forEach((t) => {
+      expect(t.header).toEqual({ type: "none" });
+      expect(t.body).toMatch(/out for delivery|on its way/i);
+      expect(t.variableMap).toEqual({ $1: ["customer.firstName"], $2: ["order.id"] });
+    });
+    mkt.forEach((t) => {
+      expect(t.header.type).toBe("image");
+      expect(t.header.url).toMatch(/^https:\/\//);
+      expect(t.body).toMatch(/Black Friday/i);
+      expect(t.variableMap).toEqual({ $1: ["customer.firstName"] });
+    });
   });
 
   it("carousel mock templates are tagged isCarousel and have a cards array", () => {

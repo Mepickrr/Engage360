@@ -10,6 +10,9 @@ export const BEHAVIOR_OPTIONS = [
   { value: "ordered", label: "Primary broadcast ordered" },
 ];
 
+// The first follow-up always runs off the primary step; later follow-ups run off a reference step.
+export const behaviorLabel = (label, step) => (step?.order_index > 1 ? label.replace("Primary", "Reference") : label);
+
 // Older drafts stored a single `behavior` string; newer ones store `behaviors` (array).
 export function selectedBehaviors(tc) {
   if (Array.isArray(tc?.behaviors)) return tc.behaviors;
@@ -127,7 +130,7 @@ export default function TriggerConditionEditor({ step }) {
               onChange={() => updateTriggerCondition(step.id, { behaviors: toggleBehavior(behaviors, opt.value) })}
               className="accent-primary"
             />
-            {opt.label}
+            {behaviorLabel(opt.label, step)}
           </label>
         ))}
       </div>

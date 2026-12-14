@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { useCampaignBuilderStore } from "@/store/campaignBuilderStore";
 import { updateCampaign } from "@/lib/campaignsApi";
 import TestModeModal from "./TestModeModal";
+import CategoryChangeReserveNotice from "./CategoryChangeReserveNotice";
 
 
 function resolveAudienceCount(step) {
@@ -48,6 +49,8 @@ export default function SaveAndScheduleModal({ open, onClose }) {
             <span className="text-[12px] text-text-secondary">Estimated Audience Size</span>
             <div className="text-[20px] font-semibold text-text-primary">{resolvedCount.toLocaleString("en-IN")}</div>
           </div>
+
+          <CategoryChangeReserveNotice sequence={sequence} audienceCount={resolvedCount} kind="campaign" />
 
           <div className="mb-4 bg-primary-tint border border-primary/20 rounded-md px-3 py-2 text-[12px] text-text-secondary" data-testid="ai-suggestion-card">
             AI Suggestion: Sending between 6–9 PM typically improves open rates for this audience.

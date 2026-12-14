@@ -38,10 +38,14 @@ const TRIGGERS = {
 let seq = 0;
 const newLevel = (mode = "select") => ({ id: `fb_${Date.now()}_${seq++}`, channel: "whatsapp", senderId: "", mode, template: null, variableMap: {}, utm: { enabled: false } });
 // Levels saved before per-level modes: the old trigger-wide "duplicate" choice applies to them.
-const levelMode = (level, trigger) => level.mode || (trigger?.mode === "duplicate" ? "duplicate" : "select");
-export const isLevelReady = (level, trigger) => (level.channel === "whatsapp" && levelMode(level, trigger) === "duplicate") || !!level.template;
+// Category-change levels never duplicate (their trigger carries no mode); paused levels default to the old trigger-wide choice.
+const levelMode = (level, trigger, triggerKey) => (triggerKey === "categoryChange" ? "select" : level.mode || (trigger?.mode === "duplicate" ? "duplicate" : "select"));
+export const isLevelReady = (level, trigger, triggerKey) => (level.channel === "whatsapp" && levelMode(level, trigger, triggerKey) === "duplicate") || !!level.template;
+
+// "Fallback on template category change" only applies to Utility templates (Meta re-categorising them as Marketing).
+export const isUtilityTemplate = (t) => /utility/i.test(t?.category || "") || /utility/i.test(t?.type || "");
 const DUPLICATE_TITLE = "Automatically duplicate existing content with opt-out message";
-const duplicateHint = (triggerKey) => `We copy the ${triggerKey === "templatePaused" ? "paused" : "original"} template, add "${OPT_OUT_LINE}", and send the copy once Meta approves it.`;
+const DUPLICATE_HINT = `We copy the paused template, add "${OPT_OUT_LINE}", and send the copy once Meta approves it.`;
 
 const inputCls = "w-full border border-border rounded-md px-3 py-2 text-sm bg-white";
 const labelCls = "block text-[12px] font-medium text-text-secondary mb-1";
@@ -69,6 +73,24 @@ function LevelEditor({ level, mode, triggerKey, index, onChange, onOpenPicker, t
   const utm = level.utm || {};
   const setUtm = (p) => set({ utm: { ...utm, ...p } });
   const isWA = level.channel === "whatsapp";
+  // Auto-duplicate with opt-out only applies to a paused template; category-change fallbacks always pick a template.
+  const canDuplicate = isWA && triggerKey === "templatePaused";
+  const selectBlock = level.template ? (
+    <span className="flex items-center gap-3 rounded-md border border-border bg-white px-3 py-2 text-[13px]" data-testid={`${testId}-template`}>
+      <span className="flex-1 min-w-0 truncate">{level.template.name}</span>
+      <button type="button" onClick={() => onOpenPicker("setup")} className={linkBtn}>Edit</button>
+      <button type="button" onClick={() => onOpenPicker("browse")} className={linkBtn}>Change</button>
+    </span>
+  ) : (
+    <button
+      type="button"
+      data-testid={`${testId}-select-template`}
+      onClick={() => onOpenPicker("browse")}
+      className="w-full rounded-md border-[1.5px] border-dashed border-border bg-white px-3 py-2.5 text-[12px] font-medium text-text-secondary hover:border-primary hover:text-primary"
+    >
+      + Select template
+    </button>
+  );
 
   return (
     <div className="space-y-4 p-3" data-testid={testId}>
@@ -98,9 +120,11 @@ function LevelEditor({ level, mode, triggerKey, index, onChange, onOpenPicker, t
 
       <div>
         <label className={labelCls}>Template</label>
-        {isWA ? (
+        {isWA && !canDuplicate ? (
+          <div className="block">{selectBlock}</div>
+        ) : isWA ? (
           <div className="space-y-2" role="radiogroup" aria-label={`Fallback ${index + 1} template source`}>
-            {[["duplicate", DUPLICATE_TITLE, duplicateHint(triggerKey)], ["select", "Select template", "Pick a template from the gallery and map its variables."]].map(([m, title, hint]) => (
+            {[["duplicate", DUPLICATE_TITLE, DUPLICATE_HINT], ["select", "Select template", "Pick a template from the gallery and map its variables."]].map(([m, title, hint]) => (
               <label key={m} className={`flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 ${mode === m ? "border-primary bg-primary/5" : "border-border bg-white"}`}>
                 <input
                   type="radio"
@@ -113,26 +137,7 @@ function LevelEditor({ level, mode, triggerKey, index, onChange, onOpenPicker, t
                 <span className="min-w-0 flex-1">
                   <span className="block text-[12.5px] font-medium text-text-primary">{title}</span>
                   <span className="block text-[11px] text-text-muted">{hint}</span>
-                  {m === "select" && mode === "select" && (
-                    <span className="mt-2 block">
-                      {level.template ? (
-                        <span className="flex items-center gap-3 rounded-md border border-border bg-white px-3 py-2 text-[13px]" data-testid={`${testId}-template`}>
-                          <span className="flex-1 min-w-0 truncate">{level.template.name}</span>
-                          <button type="button" onClick={() => onOpenPicker("setup")} className={linkBtn}>Edit</button>
-                          <button type="button" onClick={() => onOpenPicker("browse")} className={linkBtn}>Change</button>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          data-testid={`${testId}-select-template`}
-                          onClick={() => onOpenPicker("browse")}
-                          className="w-full rounded-md border-[1.5px] border-dashed border-border bg-white px-3 py-2.5 text-[12px] font-medium text-text-secondary hover:border-primary hover:text-primary"
-                        >
-                          + Select template
-                        </button>
-                      )}
-                    </span>
-                  )}
+                  {m === "select" && mode === "select" && <span className="mt-2 block">{selectBlock}</span>}
                 </span>
               </label>
             ))}
@@ -195,7 +200,7 @@ function LevelTabs({ triggerKey, trigger, levels, defaultMode, onChange, onOpenP
               className={`px-2.5 py-2 text-[12.5px] font-medium ${i === idx ? "text-primary" : "text-text-secondary hover:text-text-primary"}`}
             >
               Fallback {i + 1}
-              {isLevelReady(l, trigger) ? "" : <span className="ml-1 text-amber-500" title="No template selected">•</span>}
+              {isLevelReady(l, trigger, triggerKey) ? "" : <span className="ml-1 text-amber-500" title="No template selected">•</span>}
             </button>
             {levels.length > 1 && (
               <button type="button" aria-label={`Remove fallback ${i + 1}`} onClick={() => remove(i)} className="mr-1 rounded p-0.5 text-text-muted opacity-0 hover:bg-slate-200 group-hover:opacity-100">
@@ -220,7 +225,7 @@ function LevelTabs({ triggerKey, trigger, levels, defaultMode, onChange, onOpenP
       <LevelEditor
         key={levels[idx].id}
         level={levels[idx]}
-        mode={levelMode(levels[idx], trigger)}
+        mode={levelMode(levels[idx], trigger, triggerKey)}
         triggerKey={triggerKey}
         index={idx}
         testId={`${tid}-level`}
@@ -264,7 +269,8 @@ export default function FallbackLevels({ cc, patch, pricingLabel = "Broadcast" }
         <p className="text-[11px] text-text-muted mt-0.5">Add up to {MAX_FALLBACK_LEVELS} backup messages, tried in order, if the primary template can't be sent.</p>
       </div>
 
-      {/* 1) Category change */}
+      {/* 1) Category change: Utility templates only */}
+      {isUtilityTemplate(cc.template) && (
       <div className="rounded-lg border border-border p-3">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -277,6 +283,7 @@ export default function FallbackLevels({ cc, patch, pricingLabel = "Broadcast" }
           <LevelTabs triggerKey="categoryChange" trigger={cat} defaultMode={DEFAULT_MODE.categoryChange} levels={cat.levels || []} onChange={(levels) => setTrigger("categoryChange", { levels })} onOpenPicker={(index, mode) => setPicker({ trigger: "categoryChange", index, mode })} />
         )}
       </div>
+      )}
 
       {/* 2) Template pausing */}
       <div className="rounded-lg border border-border p-3">
@@ -323,9 +330,10 @@ export function buildPreviewSlides(cc) {
   ["categoryChange", "templatePaused"].forEach((key) => {
     const t = fb[key];
     if (!t?.enabled) return;
+    if (key === "categoryChange" && !isUtilityTemplate(cc.template)) return;
     (t.levels || []).forEach((l, i) => {
       const label = `${TRIGGERS[key].short} · Fallback ${i + 1}`;
-      if (l.channel === "whatsapp" && levelMode(l, t) === "duplicate") {
+      if (l.channel === "whatsapp" && levelMode(l, t, key) === "duplicate") {
         if (!cc.template) return;
         const footer = [cc.template.footer, OPT_OUT_LINE].filter(Boolean).join(" · ");
         slides.push({ key: `${key}-${l.id}`, group: key, level: i + 1, auto: true, label: `${label} · Auto duplicate`, channel: "whatsapp", template: { ...cc.template, footer }, variableMap: cc.variableMap || {} });

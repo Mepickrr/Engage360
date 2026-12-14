@@ -15,6 +15,7 @@ import {
 } from "@/data/mockTemplates";
 import { cn } from "@/lib/utils";
 import { MAX_PRICE_SAMPLE_TEMPLATES } from "@/data/maxPriceSampleTemplates";
+import { SAMPLE_WHATSAPP_TEMPLATES } from "@/data/sampleWhatsAppTemplates";
 import { formatMaxPrice, resolvePreviewValue } from "@/components/templates/whatsapp/templateUtils";
 
 // "Max: ₹1" pill for WhatsApp marketing templates sent with a maximum price.
@@ -1168,7 +1169,7 @@ export default function TemplatesPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const [myTemplates, setMyTemplates] = useState(() => {
-    const base = [...MAX_PRICE_SAMPLE_TEMPLATES, ...MOCK_TEMPLATES];
+    const base = [...MAX_PRICE_SAMPLE_TEMPLATES, ...SAMPLE_WHATSAPP_TEMPLATES, ...MOCK_TEMPLATES];
     const { createdTemplate, updatedTemplate } = location.state || {};
     if (updatedTemplate) return base.map(t => (t.id === updatedTemplate.id ? updatedTemplate : t));
     return createdTemplate ? [createdTemplate, ...base] : base;

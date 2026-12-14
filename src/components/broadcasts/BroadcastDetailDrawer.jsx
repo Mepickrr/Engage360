@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  MessageCircle, Mail, ChevronUp, ChevronLeft, ChevronRight, Maximize2, ExternalLink, Download, Send, ArrowRight, RefreshCw,
+  MessageCircle, MessageSquare, Mail, ChevronUp, ChevronLeft, ChevronRight, Maximize2, ExternalLink, Download, Send, ArrowRight, RefreshCw,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { FAILURE_REASONS, CATEGORY_META, estimatedRateOf, estimatedSpendOf } from "./data";
+import MessagePreviewSequence from "./MessagePreviewSequence";
 
 const num = (n) => Number(n).toLocaleString("en-IN");
 const pct = (a, b) => (b ? ((a / b) * 100).toFixed(1) : "0.0");
@@ -35,6 +36,15 @@ export function BroadcastStatusPill({ status }) {
     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-semibold ${s.bg} ${s.fg}`}>
       <span className={`w-1.5 h-1.5 rounded-full ${s.dot}`} />
       {s.label}
+    </span>
+  );
+}
+
+export function SmsPill() {
+  return (
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] font-medium bg-amber-50 text-amber-700">
+      <MessageSquare className="w-3.5 h-3.5" />
+      SMS
     </span>
   );
 }
@@ -328,6 +338,7 @@ export default function BroadcastDetailDrawer({ broadcast, open, onOpenChange })
           <div className="mt-3 flex items-center gap-2">
             <BroadcastStatusPill status={b.status} />
             <WhatsAppPill />
+            {b.channels?.includes("sms") && <SmsPill />}
             {changed && <CategoryChangeBadge templates={b.templates} />}
           </div>
         </div>
@@ -338,7 +349,10 @@ export default function BroadcastDetailDrawer({ broadcast, open, onOpenChange })
             <div className="grid grid-cols-2 gap-x-6 gap-y-4">
               <Field label="Template name">{b.templateName}</Field>
               <Field label="Channel">
-                <WhatsAppPill />
+                <span className="flex flex-wrap gap-1.5">
+                  <WhatsAppPill />
+                  {b.channels?.includes("sms") && <SmsPill />}
+                </span>
               </Field>
               <Field label="Tracking ID">{b.id}</Field>
               <Field label="Template category">
@@ -476,7 +490,7 @@ export default function BroadcastDetailDrawer({ broadcast, open, onOpenChange })
           <Section
             title="Message preview"
             testId="broadcast-section-preview"
-            right={
+            right={b.sequence ? null : (
               <button
                 type="button"
                 onClick={() => setExpanded(true)}
@@ -486,8 +500,11 @@ export default function BroadcastDetailDrawer({ broadcast, open, onOpenChange })
                 <Maximize2 className="w-4 h-4" />
                 Expand
               </button>
-            }
+            )}
           >
+            {b.sequence ? (
+              <MessagePreviewSequence sequence={b.sequence} />
+            ) : (
             <Carousel testId="broadcast-preview-carousel" itemClassName="w-[92%]">
               {b.templates.map((t, i) => (
                 <div key={t.category} className="space-y-3" data-testid={`broadcast-preview-${t.category}`}>
@@ -500,6 +517,7 @@ export default function BroadcastDetailDrawer({ broadcast, open, onOpenChange })
                 </div>
               ))}
             </Carousel>
+            )}
           </Section>
         </div>
 

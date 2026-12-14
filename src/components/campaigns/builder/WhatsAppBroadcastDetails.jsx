@@ -1,6 +1,6 @@
 import React from "react";
 import { WABA_NUMBERS } from "@/components/flows/builder/nodes/WhatsAppNode/data/mockTemplates";
-import FallbackLevels from "./FallbackLevels";
+import FallbackLevels, { isUtilityTemplate } from "./FallbackLevels";
 import SendToDropdown from "./SendToDropdown";
 import PauseOnCategoryChangeCheck from "./PauseOnCategoryChangeCheck";
 import { useCampaignBuilderStore } from "@/store/campaignBuilderStore";
@@ -96,7 +96,7 @@ export default function WhatsAppBroadcastDetails({ step }) {
         enabled={cc.pauseOnCategoryChange?.enabled}
         onChange={(enabled) => patch({ pauseOnCategoryChange: { ...cc.pauseOnCategoryChange, enabled } })}
         audienceCount={resolvedCount}
-        fallbackOnCategoryChange={!!cc.fallbacks?.categoryChange?.enabled}
+        fallbackOnCategoryChange={!!cc.fallbacks?.categoryChange?.enabled && isUtilityTemplate(cc.template)}
       />
 
       <SendToDropdown config={audienceConfig} setConfig={setAudienceConfig} />

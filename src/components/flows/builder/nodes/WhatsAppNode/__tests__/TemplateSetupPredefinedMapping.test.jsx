@@ -36,3 +36,20 @@ describe("variable mapping starts from the template's predefined mapping", () =>
     expect(screen.getByLabelText("Attribute for $1")).toHaveValue("customer.lastName");
   });
 });
+
+describe("image header from the template", () => {
+  const url = "https://placehold.co/600x300/png?text=BF";
+  test("is kept by default: 'Use template image' is selected, the preview shows it and no upload is required", () => {
+    setup({ body: "Hi {{$1}}", header: { type: "image", url }, variableMap: { $1: ["customer.firstName"] } });
+    expect(screen.getByLabelText("Use template image")).toBeChecked();
+    expect(screen.getByTestId("setup-header-template")).toBeInTheDocument();
+    expect(screen.getByTestId("setup-preview-header-image")).toHaveAttribute("src", url);
+    expect(screen.getByTestId("setup-status")).not.toHaveTextContent("Add the header image");
+  });
+
+  test("an image header without a URL still asks for an upload", () => {
+    setup({ body: "Hi", header: { type: "image" } });
+    expect(screen.queryByLabelText("Use template image")).not.toBeInTheDocument();
+    expect(screen.getByTestId("setup-status")).toHaveTextContent("Add the header image");
+  });
+});

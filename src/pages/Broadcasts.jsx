@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { Search, Info, MoreHorizontal, Eye, Download, Copy, Plus } from "lucide-react";
 import { toast } from "sonner";
 import PreviewHeader, { KpiTile } from "@/components/common/PreviewHeader";
-import BroadcastDetailDrawer, { BroadcastStatusPill, WhatsAppPill } from "@/components/broadcasts/BroadcastDetailDrawer";
+import BroadcastDetailDrawer, { BroadcastStatusPill, WhatsAppPill, SmsPill } from "@/components/broadcasts/BroadcastDetailDrawer";
 import { BROADCASTS, CATEGORY_META, estimatedSpendOf } from "@/components/broadcasts/data";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -275,7 +275,7 @@ export default function BroadcastsPage() {
                       </div>
                       <div className="text-[11px] text-text-muted">{b.startedAt}</div>
                     </td>
-                    <td className="px-3 py-3"><WhatsAppPill /></td>
+                    <td className="px-3 py-3"><div className="flex flex-col items-start gap-1"><WhatsAppPill />{b.channels?.includes("sms") && <SmsPill />}</div></td>
                     <td className="px-3 py-3"><BroadcastStatusPill status={b.status} /></td>
                     <StageCell value={b.sent} />
                     <StageCell value={b.delivered} of={b.sent} />

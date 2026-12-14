@@ -67,4 +67,43 @@ describe("SaveAndScheduleModal", () => {
     expect(screen.getByTestId("test-mode-modal")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  describe("wallet reserve for Utility templates without pause on category change", () => {
+    const setPrimary = (cc) => {
+      const st = useCampaignBuilderStore.getState();
+      const id = st.sequence[0].id;
+      st.updateStepChannelConfig(id, cc);
+      st.updateStepAudience(id, { sourceType: "segment", broadcastSourceConfig: { selectedSegments: [{ id: "s1", userCount: 1000 }] } });
+    };
+
+    it("shows the reserve (audience × Marketing rate) for a Utility template with pause off", () => {
+      setPrimary({ template: { name: "out_for_delivery_update", category: "Utility" }, pauseOnCategoryChange: { enabled: false } });
+      renderModal();
+      const notice = screen.getByTestId("category-change-reserve-notice");
+      expect(screen.getByTestId("category-change-reserve-total")).toHaveTextContent("₹850.00");
+      expect(notice).toHaveTextContent("This campaign sends a Utility template");
+      expect(screen.getByTestId("category-change-reserve-steps")).toHaveTextContent("Primary · out_for_delivery_update");
+      expect(screen.getByTestId("category-change-reserve-steps")).toHaveTextContent("1,000 × ₹0.85 = ₹850.00");
+    });
+
+    it("adds Utility follow-ups as 'up to' the primary audience", () => {
+      setPrimary({ template: { name: "ofd", category: "Utility" } });
+      const st = useCampaignBuilderStore.getState();
+      st.addFollowupStep("whatsapp");
+      st.updateStepChannelConfig(useCampaignBuilderStore.getState().sequence[1].id, { template: { name: "ofd_reattempt", type: "Utility" } });
+      renderModal();
+      expect(screen.getByTestId("category-change-reserve-total")).toHaveTextContent("up to ₹1,700.00");
+      expect(screen.getByTestId("category-change-reserve-steps")).toHaveTextContent("Follow-up 1 · ofd_reattempt");
+    });
+
+    it("is hidden when pause on category change is on, or the template isn't Utility", () => {
+      setPrimary({ template: { name: "ofd", category: "Utility" }, pauseOnCategoryChange: { enabled: true } });
+      const { unmount } = renderModal();
+      expect(screen.queryByTestId("category-change-reserve-notice")).not.toBeInTheDocument();
+      unmount();
+      setPrimary({ template: { name: "bf", category: "Marketing" }, pauseOnCategoryChange: { enabled: false } });
+      renderModal();
+      expect(screen.queryByTestId("category-change-reserve-notice")).not.toBeInTheDocument();
+    });
+  });
 });

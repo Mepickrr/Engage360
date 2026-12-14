@@ -85,7 +85,9 @@ function Preview({ template, variables, header, buttonLinks }) {
       <div className="max-w-[300px] overflow-hidden rounded-lg bg-white shadow-sm">
         {MEDIA_HEADERS.includes(h.type) && (
           <div className="p-1">
-            {header.source === "upload" && header.previewUrl ? (
+            {header.source === "template" && h.type === "image" && h.url ? (
+              <img src={h.url} alt="" data-testid="setup-preview-header-image" className="h-[140px] w-full rounded-md object-cover" />
+            ) : header.source === "upload" && header.previewUrl ? (
               <img src={header.previewUrl} alt="" className="h-[140px] w-full rounded-md object-cover" />
             ) : (
               <div className="flex h-[120px] w-full flex-col items-center justify-center gap-1 rounded-md bg-slate-200 text-[11px] text-slate-500">
@@ -121,13 +123,14 @@ export default function TemplateSetupView({ template, saved, initialStep = "pers
 
   const [step, setStep] = useState(isMaxPrice ? initialStep : "personalise");
   const [variables, setVariables] = useState(() => initialVariables(template, saved));
-  const [header, setHeader] = useState(() => saved?.header || { source: "upload", fileName: "", previewUrl: null, attribute: "" });
+  // A template that ships its own header image keeps it by default ("template"); upload/placeholder replace it.
+  const [header, setHeader] = useState(() => saved?.header || { source: h.url ? "template" : "upload", fileName: "", previewUrl: null, attribute: "" });
   const [buttonLinks, setButtonLinks] = useState(() => saved?.buttonLinks || Object.fromEntries(urlButtons.map(([, i]) => [i, { value: APPROVED, custom: "" }])));
   const [bidMultiplier, setBidMultiplier] = useState(saved?.bidMultiplier);
 
   const varKeys = Object.keys(variables);
   const unmapped = varKeys.filter((v) => !isMapped(variables[v]));
-  const headerReady = !needsMedia || (header.source === "upload" ? !!header.fileName : !!header.attribute);
+  const headerReady = !needsMedia || (header.source === "template" ? !!h.url : header.source === "upload" ? !!header.fileName : !!header.attribute);
   const linksReady = urlButtons.every(([, i]) => buttonLinks[i]?.value !== CUSTOM || /^https?:\/\/\S+\.\S+/.test(buttonLinks[i].custom));
   const ready = headerReady && unmapped.length === 0 && linksReady;
 
@@ -211,14 +214,19 @@ export default function TemplateSetupView({ template, saved, initialStep = "pers
                   <SectionTitle title={`Header ${h.type}`} hint={h.type === "image" ? "Required · JPG or PNG, up to 5.0 MB" : "Required"} />
                   <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5">
                     <div className="flex gap-5 text-[13px] text-slate-800">
-                      {[["upload", `Upload ${h.type}`], ["placeholder", "Choose from placeholder"]].map(([id, label]) => (
+                      {[...(h.url ? [["template", `Use template ${h.type}`]] : []), ["upload", `Upload ${h.type}`], ["placeholder", "Choose from placeholder"]].map(([id, label]) => (
                         <label key={id} className="flex cursor-pointer items-center gap-2">
                           <input type="radio" name="header-source" checked={header.source === id} onChange={() => setHeader((s) => ({ ...s, source: id }))} className="accent-violet-600" />
                           {label}
                         </label>
                       ))}
                     </div>
-                    {header.source === "upload" ? (
+                    {header.source === "template" ? (
+                      <div className="flex items-center gap-3 rounded-md border border-slate-200 bg-white px-2 py-2" data-testid="setup-header-template">
+                        {h.type === "image" && <img src={h.url} alt="" className="h-10 w-16 rounded object-cover" />}
+                        <span className="flex-1 truncate text-[13px] text-slate-800">Approved {h.type} from the template</span>
+                      </div>
+                    ) : header.source === "upload" ? (
                       header.fileName ? (
                         <div className="flex items-center gap-3 rounded-md border border-slate-200 bg-white px-3 py-2.5">
                           <span className="flex h-8 w-8 items-center justify-center rounded-md bg-violet-50 text-violet-600"><ImageIcon size={15} /></span>

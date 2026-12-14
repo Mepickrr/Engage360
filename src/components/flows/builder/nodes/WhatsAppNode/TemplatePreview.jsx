@@ -39,7 +39,10 @@ export default function TemplatePreview({ template, variableMap = {} }) {
       <div style={{ background: "#fff", borderRadius: "10px 10px 10px 4px", maxWidth: 300, boxShadow: "0 1px 3px rgba(0,0,0,0.12)", overflow: "hidden" }}>
 
         {/* Header */}
-        {template.header.type === "image" && (
+        {template.header.type === "image" && template.header.url && (
+          <img src={template.header.url} alt="" data-testid="template-preview-header-image" style={{ display: "block", width: "100%", height: 130, objectFit: "cover", background: template.header.bg || "#E2E8F0" }} />
+        )}
+        {template.header.type === "image" && !template.header.url && (
           <div style={{
             height: 130, display: "flex", alignItems: "center", justifyContent: "center",
             background: template.header.bg || WA_GREEN, color: "#fff", fontSize: 13, fontWeight: 500,

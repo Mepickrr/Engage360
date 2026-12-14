@@ -1,3 +1,5 @@
+import { SAMPLE_WHATSAPP_FLOW_TEMPLATES } from "@/data/sampleWhatsAppTemplates";
+
 // Mock broadcast data for the /fastrr/broadcasts prototype.
 // Percentages, spend and ROI are derived in the drawer, so only raw numbers live here.
 // templates[]: one entry per template version that ran in the broadcast. When Meta
@@ -14,7 +16,404 @@ const DIWALI_BODY =
 export const estimatedRateOf = (b) => b.templates[0].rate;
 export const estimatedSpendOf = (b) => b.estimatedAudience * estimatedRateOf(b);
 
+// ── Multichannel "out for delivery" broadcast with a full send sequence ──────────────────────
+// sequence[]: one step per channel step (Primary, Follow-up 1, …). Each step has groups:
+//   primary · categoryChange (fallbacks) · templatePaused (fallbacks); follow-ups have only primary.
+// Each slot is one template that could run. byCategory holds the volume billed per Meta category
+// (Meta may bill a few messages as Marketing even on a Utility template), and attempts[] splits the
+// same volume by smart-retry attempt. Sums of attempts = sums of byCategory. failed = sent − delivered.
+const OFD_BODIES = {
+  out_for_delivery_update: {
+    body: "Hi {{$1}}, your order {{$2}} is out for delivery today 🚚\n\nPlease keep your phone handy so our delivery partner can reach you.",
+    footer: "Need help? Reply to this message.",
+    buttons: [{ type: "quick_reply", label: "Track order" }],
+  },
+  out_for_delivery_eta: {
+    body: "Hello {{$1}}! Your order {{$2}} is on its way and should arrive in the next few hours ⏱",
+    buttons: [{ type: "url", label: "Live tracking" }],
+  },
+  out_for_delivery_address_check: {
+    body: "Hi {{$1}}, order {{$2}} is out for delivery.\n\nIs your delivery address still correct? Reply below so it reaches you without delay.",
+    buttons: [{ type: "quick_reply", label: "Address is correct" }, { type: "quick_reply", label: "Change address" }],
+  },
+  out_for_delivery_cod_reminder: {
+    body: "Hi {{$1}}, order {{$2}} is out for delivery and will reach you today.\n\nIt's a Cash on Delivery order, so please keep the exact amount ready.",
+    buttons: [{ type: "quick_reply", label: "Got it" }, { type: "quick_reply", label: "Reschedule" }],
+  },
+  out_for_delivery_otp_ready: {
+    body: "Hi {{$1}}, your order {{$2}} is out for delivery today.\n\nPlease share the delivery OTP with our partner only when you receive the package.",
+    footer: "Never share your OTP over a call.",
+    buttons: [{ type: "quick_reply", label: "Contact support" }],
+  },
+  ofd_delivery_reattempt: {
+    body: "Hi {{$1}}, we couldn't reach you about order {{$2}} earlier today 📦\n\nIt's still out for delivery. Reply to pick a time that works for you.",
+    buttons: [{ type: "quick_reply", label: "Deliver today" }, { type: "quick_reply", label: "Deliver tomorrow" }],
+  },
+  ofd_sms_out_for_delivery: {
+    body: "Hi {{$1}}, your order {{$2}} is out for delivery today. Track: https://trk.example.com/{{$2}} - STUDDM",
+  },
+};
+
+const RATES = { utility: 0.15, marketing: 0.85, sms: 0.12 };
+const attempt = (label, sent, delivered, read, clicked) => ({ label, sent, delivered, read, clicked });
+const vol = (category, sent, delivered, read, clicked) => ({ [category]: { sent, delivered, read, clicked, rate: RATES[category] } });
+const slot = (name, extra) => ({ name, preview: OFD_BODIES[name], ...extra });
+
+const OFD_SEQUENCE = [
+  {
+    id: "primary",
+    label: "Primary",
+    channel: "whatsapp",
+    condition: "Sent at 09:00 AM · 14 Dec 2026",
+    smartRetry: true,
+    groups: [
+      {
+        id: "primary",
+        label: "Primary",
+        slots: [
+          slot("out_for_delivery_update", {
+            category: "utility",
+            status: "active",
+            note: "Meta re-categorised this template to Marketing at 09:42 AM; the category-change fallback took over.",
+            firstSentAt: "14 Dec 2026, 09:00 AM",
+            byCategory: { ...vol("utility", 18420, 16210, 11904, 2310), ...vol("marketing", 14, 12, 7, 1) },
+            attempts: [
+              attempt("First attempt", 17034, 15320, 11290, 2201),
+              attempt("Smart retry 1", 1060, 712, 470, 86),
+              attempt("Smart retry 2", 340, 190, 151, 24),
+            ],
+          }),
+        ],
+      },
+      {
+        id: "categoryChange",
+        label: "Category change",
+        slots: [
+          slot("out_for_delivery_eta", {
+            category: "utility",
+            status: "paused",
+            note: "Paused by Meta at 11:15 AM; the pausing fallback took over.",
+            firstSentAt: "14 Dec 2026, 09:42 AM",
+            byCategory: vol("utility", 9860, 8912, 6410, 1184),
+            attempts: [
+              attempt("First attempt", 9310, 8560, 6170, 1140),
+              attempt("Smart retry 1", 420, 282, 190, 36),
+              attempt("Smart retry 2", 130, 70, 50, 8),
+            ],
+          }),
+          slot("out_for_delivery_address_check", {
+            category: "utility",
+            status: "active",
+            note: "Didn't get a chance to run: Fallback 1 never changed category.",
+            firstSentAt: null,
+            byCategory: {},
+            attempts: [],
+          }),
+        ],
+      },
+      {
+        id: "templatePaused",
+        label: "Template pausing",
+        slots: [
+          slot("out_for_delivery_cod_reminder", {
+            category: "utility",
+            status: "disabled",
+            note: "Disabled by Meta at 12:40 PM; Fallback 2 took over.",
+            firstSentAt: "14 Dec 2026, 11:15 AM",
+            byCategory: vol("utility", 4120, 3684, 2590, 402),
+            attempts: [
+              attempt("First attempt", 3900, 3520, 2480, 385),
+              attempt("Smart retry 1", 170, 130, 88, 14),
+              attempt("Smart retry 2", 50, 34, 22, 3),
+            ],
+          }),
+          slot("out_for_delivery_otp_ready", {
+            category: "utility",
+            status: "active",
+            note: "Sent the rest of the primary audience.",
+            firstSentAt: "14 Dec 2026, 12:40 PM",
+            byCategory: vol("utility", 6540, 6021, 4388, 905),
+            attempts: [
+              attempt("First attempt", 6210, 5790, 4230, 874),
+              attempt("Smart retry 1", 250, 190, 130, 26),
+              attempt("Smart retry 2", 80, 41, 28, 5),
+            ],
+          }),
+        ],
+      },
+    ],
+  },
+  {
+    id: "followup-1",
+    label: "Follow-up 1",
+    channel: "whatsapp",
+    condition: "6 hr after · Primary broadcast failed",
+    smartRetry: true,
+    groups: [
+      {
+        id: "primary",
+        label: "Template",
+        slots: [
+          slot("ofd_delivery_reattempt", {
+            category: "utility",
+            status: "active",
+            firstSentAt: "14 Dec 2026, 03:00 PM",
+            byCategory: vol("utility", 3210, 2488, 1702, 344),
+            attempts: [
+              attempt("First attempt", 2980, 2350, 1610, 326),
+              attempt("Smart retry 1", 180, 112, 77, 15),
+              attempt("Smart retry 2", 50, 26, 15, 3),
+            ],
+          }),
+        ],
+      },
+    ],
+  },
+  {
+    id: "followup-2",
+    label: "Follow-up 2",
+    channel: "sms",
+    condition: "6 hr after · Primary broadcast failed",
+    smartRetry: false,
+    groups: [
+      {
+        id: "primary",
+        label: "Template",
+        slots: [
+          slot("ofd_sms_out_for_delivery", {
+            category: "sms",
+            status: "active",
+            firstSentAt: "14 Dec 2026, 03:00 PM",
+            byCategory: vol("sms", 2960, 2702, null, 211),
+            attempts: [attempt("First attempt", 2960, 2702, null, 211)],
+          }),
+        ],
+      },
+    ],
+  },
+];
+
+const allSlots = (seq) => seq.flatMap((st) => st.groups.flatMap((g) => g.slots));
+const sumOf = (rows, key) => rows.reduce((s, r) => s + (r[key] || 0), 0);
+const volumesOf = (seq, filter = () => true) =>
+  allSlots(seq).flatMap((sl) => Object.entries(sl.byCategory).filter(([c]) => filter(c)).map(([c, v]) => ({ category: c, ...v })));
+
+function sequenceBroadcast(base, sequence) {
+  const all = volumesOf(sequence);
+  const sent = sumOf(all, "sent");
+  const delivered = sumOf(all, "delivered");
+  const undelivered = sent - delivered;
+  const split = [0.42, 0.31, 0.17, 0.06, 0.03];
+  const failures = { status: 0, meta: 0, fail: 0, recipient: 0, optout: 0, something: 0 };
+  Object.keys(failures).slice(0, 5).forEach((k, i) => { failures[k] = Math.round(undelivered * split[i]); });
+  failures.something = undelivered - Object.values(failures).reduce((a, b) => a + b, 0);
+  // WhatsApp category totals feed the existing "Delivery & spend by template" cards.
+  // Only categories that actually ran; rate = effective ₹ per delivered message (max-price templates vary).
+  const templates = ["utility", "marketing"]
+    .map((category) => ({ category, rows: volumesOf(sequence, (c) => c === category) }))
+    .filter(({ rows }) => sumOf(rows, "sent") > 0)
+    .map(({ category, rows }, i) => {
+      const deliveredCount = sumOf(rows, "delivered");
+      return {
+        version: i === 0 ? "Original" : "Updated",
+        category,
+        rate: Number((rows.reduce((t, r) => t + r.delivered * r.rate, 0) / deliveredCount).toFixed(4)),
+        active: base.windows?.[category] || "Full run",
+        sent: sumOf(rows, "sent"),
+        delivered: deliveredCount,
+        preview: { banner: { headline: "", tag: "", from: "#334155", to: "#64748B" }, body: "", button: "" },
+      };
+    });
+  const { windows, ...rest } = base;
+  return { ...rest, sequence, sent, delivered, read: sumOf(all, "read"), clicked: sumOf(all, "clicked"), failures, templates };
+}
+
+const OFD_BROADCAST = sequenceBroadcast(
+  {
+    id: "271688",
+    name: "14-DEC-2026-OFD-MULTICHANNEL",
+    status: "completed",
+    channel: "whatsapp",
+    channels: ["whatsapp", "sms"],
+    templateName: "out_for_delivery_update",
+    createdAt: "13 Dec 2026, 06:40 PM",
+    scheduledAt: "14 Dec 2026, 09:00 AM",
+    startedAt: "14 Dec 2026, 09:00 AM",
+    retryEnabled: true,
+    segments: ["Orders out for delivery today"],
+    estimatedAudience: 41200,
+    orders: 0,
+    revenue: 0,
+    categoryChangedAt: "14 Dec 2026, 09:42 AM",
+    windows: { utility: "09:00 AM – 03:40 PM", marketing: "09:38 AM – 09:42 AM" },
+  },
+  OFD_SEQUENCE,
+);
+
+// ── Multichannel "BF sale" marketing broadcast ──────────────────────────────────────────────
+// Primary: max-price Marketing template, paused by Meta mid-run → pausing Fallback 1 auto-duplicated it
+// with an opt-out quick reply + footer. Follow-up 1 (2 hr after failure): main template disabled →
+// Fallback 1 disabled → Fallback 2 finished the run; Fallback 3 never ran.
+const BF = Object.fromEntries(SAMPLE_WHATSAPP_FLOW_TEMPLATES.filter((t) => t.category === "Marketing").map((t) => [t.name, t]));
+const bfPreview = (t, extra = {}) => ({ header: t.header, body: t.body, footer: t.footer, buttons: t.buttons, ...extra });
+const BF_MAX_PRICE = {
+  name: "black_friday_mega_sale_max_price",
+  header: BF.black_friday_early_access.header,
+  body: "Hi {{$1}}, the *Black Friday Mega Sale* is LIVE 🖤⚡\n\nUp to *70% off* sitewide + free shipping on every order. Prices this low only last till Sunday.",
+  footer: "",
+  buttons: [{ type: "URL", label: "Shop the sale" }, { type: "QUICK_REPLY", label: "Remind me later" }],
+};
+const mkt = (sent, delivered, read, clicked, rate) => ({ marketing: { sent, delivered, read, clicked, rate } });
+
+const BF_SEQUENCE = [
+  {
+    id: "primary",
+    label: "Primary",
+    channel: "whatsapp",
+    condition: "Sent at 06:00 PM · 12 Dec 2026",
+    smartRetry: true,
+    groups: [
+      {
+        id: "primary",
+        label: "Primary",
+        slots: [{
+          name: BF_MAX_PRICE.name,
+          preview: bfPreview(BF_MAX_PRICE),
+          category: "marketing",
+          status: "paused",
+          maxPrice: 1.0,
+          note: "Paused by Meta at 07:25 PM; the pausing fallback took over.",
+          firstSentAt: "12 Dec 2026, 06:00 PM",
+          byCategory: mkt(52400, 41236, 27880, 3912, 0.82),
+          attempts: [
+            attempt("First attempt", 48900, 39420, 26700, 3760),
+            attempt("Smart retry 1", 2600, 1310, 850, 112),
+            attempt("Smart retry 2", 900, 506, 330, 40),
+          ],
+        }],
+      },
+      {
+        id: "templatePaused",
+        label: "Template pausing",
+        slots: [{
+          name: `${BF_MAX_PRICE.name}_optout`,
+          preview: bfPreview(BF_MAX_PRICE, {
+            footer: "Reply STOP to opt out",
+            buttons: [...BF_MAX_PRICE.buttons, { type: "QUICK_REPLY", label: "Reply stop to unsubscribe" }],
+          }),
+          category: "marketing",
+          status: "active",
+          maxPrice: 1.0,
+          autoDuplicate: true,
+          note: "Copy of the primary template with an opt-out quick reply and footer, approved by Meta at 07:22 PM.",
+          firstSentAt: "12 Dec 2026, 07:25 PM",
+          byCategory: mkt(21300, 17466, 11040, 1402, 0.84),
+          attempts: [
+            attempt("First attempt", 19950, 16780, 10620, 1350),
+            attempt("Smart retry 1", 1000, 480, 300, 40),
+            attempt("Smart retry 2", 350, 206, 120, 12),
+          ],
+        }],
+      },
+    ],
+  },
+  {
+    id: "followup-1",
+    label: "Follow-up 1",
+    channel: "whatsapp",
+    condition: "2 hr after · Primary broadcast failed",
+    smartRetry: true,
+    groups: [
+      {
+        id: "primary",
+        label: "Main template",
+        slots: [{
+          name: "black_friday_last_hours",
+          preview: bfPreview(BF.black_friday_last_hours),
+          category: "marketing",
+          status: "disabled",
+          note: "Disabled by Meta at 08:35 PM; the pausing fallback took over.",
+          firstSentAt: "12 Dec 2026, 08:00 PM",
+          byCategory: mkt(3120, 2402, 1510, 188, 0.85),
+          attempts: [
+            attempt("First attempt", 2900, 2280, 1440, 180),
+            attempt("Smart retry 1", 160, 90, 52, 6),
+            attempt("Smart retry 2", 60, 32, 18, 2),
+          ],
+        }],
+      },
+      {
+        id: "templatePaused",
+        label: "Template pausing",
+        slots: [
+          {
+            name: "black_friday_flat_50",
+            preview: bfPreview(BF.black_friday_flat_50),
+            category: "marketing",
+            status: "disabled",
+            note: "Disabled by Meta at 09:10 PM; Fallback 2 took over.",
+            firstSentAt: "12 Dec 2026, 08:35 PM",
+            byCategory: mkt(2410, 1960, 1220, 164, 0.85),
+            attempts: [
+              attempt("First attempt", 2250, 1870, 1170, 158),
+              attempt("Smart retry 1", 120, 66, 38, 5),
+              attempt("Smart retry 2", 40, 24, 12, 1),
+            ],
+          },
+          {
+            name: "black_friday_bogo",
+            preview: bfPreview(BF.black_friday_bogo),
+            category: "marketing",
+            status: "active",
+            note: "Sent the rest of the follow-up audience.",
+            firstSentAt: "12 Dec 2026, 09:10 PM",
+            byCategory: mkt(3860, 3281, 2140, 318, 0.85),
+            attempts: [
+              attempt("First attempt", 3600, 3130, 2050, 305),
+              attempt("Smart retry 1", 190, 112, 70, 10),
+              attempt("Smart retry 2", 70, 39, 20, 3),
+            ],
+          },
+          {
+            name: "black_friday_free_gift",
+            preview: bfPreview(BF.black_friday_free_gift),
+            category: "marketing",
+            status: "active",
+            note: "Didn't get a chance to run: Fallback 2 was never paused.",
+            firstSentAt: null,
+            byCategory: {},
+            attempts: [],
+          },
+        ],
+      },
+    ],
+  },
+];
+
+const BF_BROADCAST = sequenceBroadcast(
+  {
+    id: "271652",
+    name: "12-DEC-2026-BF-SALE-MULTICHANNEL",
+    status: "completed",
+    channel: "whatsapp",
+    channels: ["whatsapp"],
+    templateName: BF_MAX_PRICE.name,
+    createdAt: "11 Dec 2026, 04:15 PM",
+    scheduledAt: "12 Dec 2026, 06:00 PM",
+    startedAt: "12 Dec 2026, 06:00 PM",
+    retryEnabled: true,
+    segments: ["Purchased in last 180d", "Black Friday wishlist"],
+    estimatedAudience: 74800,
+    orders: 1184,
+    revenue: 1426300,
+    windows: { marketing: "06:00 PM – 10:30 PM" },
+  },
+  BF_SEQUENCE,
+);
+
 export const BROADCASTS = [
+  OFD_BROADCAST,
+  BF_BROADCAST,
   {
     id: "271606",
     name: "15-NOV-2026-WHATSAPPCLICK",
@@ -223,6 +622,7 @@ export const BROADCASTS = [
 export const CATEGORY_META = {
   utility: { label: "Utility", bg: "bg-sky-50", fg: "text-sky-700", ring: "ring-sky-200", bar: "#38BDF8" },
   marketing: { label: "Marketing", bg: "bg-fuchsia-50", fg: "text-fuchsia-700", ring: "ring-fuchsia-200", bar: "#D946EF" },
+  sms: { label: "SMS", bg: "bg-amber-50", fg: "text-amber-700", ring: "ring-amber-200", bar: "#F59E0B" },
 };
 
 export const FAILURE_REASONS = [
