@@ -33,11 +33,10 @@ export default function CategoryChangeReserveNotice({ sequence, audienceCount, k
         <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
         <div className="min-w-0 flex-1">
           <div className="font-semibold">
-            Keep {audienceCount > 0 ? <span data-testid="category-change-reserve-total">{steps.some((s) => s.upTo) ? "up to " : ""}{inr(total)}</span> : "enough balance"} reserved in your wallet
+            Keep {audienceCount > 0 ? <span data-testid="category-change-reserve-total">{steps.some((s) => s.upTo) ? "up to " : ""}{inr(total)}</span> : "extra balance"} in your wallet
           </div>
           <p className="mt-0.5 leading-snug text-amber-800">
-            This {kind} sends a Utility template without &quot;Pause if Meta changes the template category&quot;. If Meta re-categorises it as
-            Marketing, the remaining messages are charged at ₹{META_RATES.Marketing.toFixed(2)} each, and the {kind} only keeps running while your wallet covers them.
+            If Meta changes your Utility template to Marketing, the rest of this {kind} costs ₹{META_RATES.Marketing.toFixed(2)} per message. It stops if your wallet runs out.
           </p>
           {audienceCount > 0 ? (
             <ul className="mt-2 space-y-1" data-testid="category-change-reserve-steps">
@@ -51,9 +50,9 @@ export default function CategoryChangeReserveNotice({ sequence, audienceCount, k
               ))}
             </ul>
           ) : (
-            <p className="mt-1 text-amber-800">Select an audience to see the amount.</p>
+            <p className="mt-1 text-amber-800">Pick an audience to see how much.</p>
           )}
-          <p className="mt-2 text-[11px] text-amber-700">To skip the reserve, turn on &quot;Pause if Meta changes the template category&quot; on the step.</p>
+          <p className="mt-2 text-[11px] text-amber-700">Don&apos;t want to reserve? Turn on &quot;Pause if Meta changes the template category&quot; on the step.</p>
         </div>
       </div>
     </div>

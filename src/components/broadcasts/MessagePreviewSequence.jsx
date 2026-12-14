@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { MessageCircle, MessageSquare, Clock, RotateCw, Info, ExternalLink, Reply, Copy, ChevronLeft, ChevronRight, ChevronDown, Tag, CopyPlus } from "lucide-react";
+import { MessageCircle, MessageSquare, Clock, RotateCw, Info, ExternalLink, Reply, Copy, ChevronLeft, ChevronRight, ChevronDown, Tag, CopyPlus, Wallet } from "lucide-react";
 import { CATEGORY_META } from "./data";
 
 // Structured "Message preview" for broadcasts that carry a send sequence (see data.js → sequence):
@@ -222,6 +222,15 @@ function SlotCard({ slot, channel, smartRetry, testId }) {
         <Clock className="h-3.5 w-3.5 text-slate-400" />
         First sent: {slot.firstSentAt ? <strong className="font-semibold text-slate-900">{slot.firstSentAt}</strong> : <span className="text-slate-400">— Not sent</span>}
       </div>
+      {slot.stopped && (
+        <div className="mb-3 flex items-start gap-2 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11.5px] text-rose-800" data-testid="slot-stopped">
+          <Wallet className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600" />
+          <span>
+            <strong>{slot.firstSentAt ? "Stopped" : "Didn't start"}</strong> at {slot.stopped.at.split(", ").pop()}: {slot.stopped.reason.toLowerCase()}.
+            {slot.stopped.unsent != null && <> <strong>{num(slot.stopped.unsent)}</strong> messages not sent.</>}
+          </span>
+        </div>
+      )}
       {slot.note && (
         <p className="mb-3 flex items-start gap-1.5 text-[11.5px] text-slate-500">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" /> {slot.note}
@@ -243,7 +252,7 @@ function SlotCard({ slot, channel, smartRetry, testId }) {
         </>
       ) : (
         <div className="mt-3 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-center text-[12px] text-slate-500" data-testid="slot-not-run">
-          No Utility or Marketing messages sent. This template didn&apos;t get a chance to run.
+          {slot.stopped ? "Nothing sent: the step stopped before this template could run." : "No Utility or Marketing messages sent. This template didn't get a chance to run."}
         </div>
       )}
     </div>
@@ -268,7 +277,7 @@ function FallbackStepper({ slots, index, onIndex, groupId }) {
             >
               <span className={`h-1.5 w-1.5 rounded-full ${hasRun(sl) ? STATUS[sl.status].dot : "bg-slate-300"}`} />
               Fallback {i + 1}
-              {!hasRun(sl) && <span className="text-[10px] text-slate-400">· not run</span>}
+              {sl.stopped ? <span className="text-[10px] text-rose-600">· stopped</span> : !hasRun(sl) && <span className="text-[10px] text-slate-400">· not run</span>}
             </button>
           </React.Fragment>
         ))}
@@ -291,6 +300,11 @@ function StepPanel({ step }) {
         <span className={`inline-flex items-center gap-1 rounded-md px-2 py-1 ${step.smartRetry ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>
           <RotateCw className="h-3.5 w-3.5" /> Smart retry {step.smartRetry ? "on" : "off"}
         </span>
+        {step.stopped && (
+          <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-1 text-rose-700" data-testid="step-stopped">
+            <Wallet className="h-3.5 w-3.5" /> Stopped {step.stopped.at.split(", ").pop()} · low balance
+          </span>
+        )}
       </div>
 
       {step.groups.length > 1 && (
@@ -345,6 +359,7 @@ export default function MessagePreviewSequence({ sequence }) {
             >
               <C.Icon className={`h-3.5 w-3.5 ${C.fg}`} />
               {s.label}
+              {s.stopped && <span className="h-1.5 w-1.5 rounded-full bg-rose-500" title="Stopped: low balance" />}
             </button>
           );
         })}

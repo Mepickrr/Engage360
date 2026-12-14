@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  MessageCircle, MessageSquare, Mail, ChevronUp, ChevronLeft, ChevronRight, Maximize2, ExternalLink, Download, Send, ArrowRight, RefreshCw,
+  MessageCircle, MessageSquare, Mail, Wallet, ChevronUp, ChevronLeft, ChevronRight, Maximize2, ExternalLink, Download, Send, ArrowRight, RefreshCw,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -28,6 +28,7 @@ const STATUS_STYLES = {
   completed: { label: "Completed", bg: "bg-emerald-50", fg: "text-emerald-800", dot: "bg-emerald-600" },
   running: { label: "Running", bg: "bg-blue-50", fg: "text-blue-800", dot: "bg-blue-600" },
   scheduled: { label: "Scheduled", bg: "bg-amber-50", fg: "text-amber-800", dot: "bg-amber-500" },
+  stopped: { label: "Stopped", bg: "bg-rose-50", fg: "text-rose-700", dot: "bg-rose-600" },
 };
 
 export function BroadcastStatusPill({ status }) {
@@ -340,6 +341,12 @@ export default function BroadcastDetailDrawer({ broadcast, open, onOpenChange })
             <WhatsAppPill />
             {b.channels?.includes("sms") && <SmsPill />}
             {changed && <CategoryChangeBadge templates={b.templates} />}
+            {b.stoppedReason && (
+              <span data-testid="broadcast-stopped-reason" className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] font-medium bg-rose-50 text-rose-700">
+                <Wallet className="w-3.5 h-3.5" />
+                {b.stoppedReason}
+              </span>
+            )}
           </div>
         </div>
 

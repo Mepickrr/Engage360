@@ -81,7 +81,7 @@ describe("SaveAndScheduleModal", () => {
       renderModal();
       const notice = screen.getByTestId("category-change-reserve-notice");
       expect(screen.getByTestId("category-change-reserve-total")).toHaveTextContent("₹850.00");
-      expect(notice).toHaveTextContent("This campaign sends a Utility template");
+      expect(notice).toHaveTextContent("If Meta changes your Utility template to Marketing, the rest of this campaign costs ₹0.85 per message. It stops if your wallet runs out.");
       expect(screen.getByTestId("category-change-reserve-steps")).toHaveTextContent("Primary · out_for_delivery_update");
       expect(screen.getByTestId("category-change-reserve-steps")).toHaveTextContent("1,000 × ₹0.85 = ₹850.00");
     });

@@ -72,7 +72,7 @@ const OFD_SEQUENCE = [
         label: "Primary",
         slots: [
           slot("out_for_delivery_update", {
-            category: "utility",
+            category: "marketing", // Meta re-categorised it Utility → Marketing at 09:42 AM
             status: "active",
             note: "Meta re-categorised this template to Marketing at 09:42 AM; the category-change fallback took over.",
             firstSentAt: "14 Dec 2026, 09:00 AM",
@@ -250,6 +250,168 @@ const OFD_BROADCAST = sequenceBroadcast(
   OFD_SEQUENCE,
 );
 
+// ── Low-balance variant of the "ofd" broadcast ────────────────────────────────────────────────
+// Primary template stays Active, but Meta re-categorised it to Marketing and those messages drained the
+// wallet. The category-change Fallback 1 took over and was stopped mid-run on low balance (stopped{}).
+// Fallback 2 and both pausing fallbacks never ran. Follow-up 1 ran partly after a small top-up, then
+// stopped again; Follow-up 2 (SMS) never started.
+const LOW_BALANCE = "Wallet balance too low";
+
+const OFD_LOW_BALANCE_SEQUENCE = [
+  {
+    id: "primary",
+    label: "Primary",
+    channel: "whatsapp",
+    condition: "Sent at 09:30 AM · 13 Dec 2026",
+    smartRetry: true,
+    stopped: { reason: LOW_BALANCE, at: "13 Dec 2026, 11:20 AM" },
+    groups: [
+      {
+        id: "primary",
+        label: "Primary",
+        slots: [
+          slot("out_for_delivery_eta", {
+            category: "marketing", // Meta re-categorised it Utility → Marketing at 10:05 AM
+            status: "active",
+            note: "Meta re-categorised this template to Marketing at 10:05 AM. 3,860 messages were billed at the Marketing rate before the category-change fallback took over, which drained the wallet.",
+            firstSentAt: "13 Dec 2026, 09:30 AM",
+            byCategory: { ...vol("utility", 12640, 11180, 8020, 1502), ...vol("marketing", 3860, 3402, 2310, 388) },
+            attempts: [
+              attempt("First attempt", 15420, 13950, 9900, 1820),
+              attempt("Smart retry 1", 810, 480, 310, 52),
+              attempt("Smart retry 2", 270, 152, 120, 18),
+            ],
+          }),
+        ],
+      },
+      {
+        id: "categoryChange",
+        label: "Category change",
+        slots: [
+          slot("out_for_delivery_update", {
+            category: "utility",
+            status: "active",
+            note: "Took over after the category change. The template is still Active; the send stopped because the wallet ran out.",
+            firstSentAt: "13 Dec 2026, 10:05 AM",
+            stopped: { reason: LOW_BALANCE, at: "13 Dec 2026, 11:20 AM", unsent: 9200 },
+            byCategory: vol("utility", 5300, 4770, 3410, 640),
+            attempts: [
+              attempt("First attempt", 5050, 4640, 3320, 625),
+              attempt("Smart retry 1", 190, 104, 68, 12),
+              attempt("Smart retry 2", 60, 26, 22, 3),
+            ],
+          }),
+          slot("out_for_delivery_address_check", {
+            category: "utility",
+            status: "active",
+            note: "Didn't get a chance to run: the step stopped on Fallback 1.",
+            firstSentAt: null,
+            byCategory: {},
+            attempts: [],
+          }),
+        ],
+      },
+      {
+        id: "templatePaused",
+        label: "Template pausing",
+        slots: [
+          slot("out_for_delivery_cod_reminder", {
+            category: "utility",
+            status: "active",
+            note: "Didn't run: no template was paused before the step stopped.",
+            firstSentAt: null,
+            byCategory: {},
+            attempts: [],
+          }),
+          slot("out_for_delivery_otp_ready", {
+            category: "utility",
+            status: "active",
+            note: "Didn't run: no template was paused before the step stopped.",
+            firstSentAt: null,
+            byCategory: {},
+            attempts: [],
+          }),
+        ],
+      },
+    ],
+  },
+  {
+    id: "followup-1",
+    label: "Follow-up 1",
+    channel: "whatsapp",
+    condition: "6 hr after · Primary broadcast failed",
+    smartRetry: true,
+    stopped: { reason: LOW_BALANCE, at: "13 Dec 2026, 04:05 PM" },
+    groups: [
+      {
+        id: "primary",
+        label: "Template",
+        slots: [
+          slot("ofd_delivery_reattempt", {
+            category: "utility",
+            status: "active",
+            note: "Started after a ₹500 top-up at 03:10 PM, then stopped again when the balance ran out. Smart retry 2 couldn't run.",
+            firstSentAt: "13 Dec 2026, 03:30 PM",
+            stopped: { reason: LOW_BALANCE, at: "13 Dec 2026, 04:05 PM", unsent: 1208 },
+            byCategory: vol("utility", 1240, 1012, 690, 121),
+            attempts: [
+              attempt("First attempt", 1180, 985, 672, 118),
+              attempt("Smart retry 1", 60, 27, 18, 3),
+            ],
+          }),
+        ],
+      },
+    ],
+  },
+  {
+    id: "followup-2",
+    label: "Follow-up 2",
+    channel: "sms",
+    condition: "6 hr after · Primary broadcast failed",
+    smartRetry: false,
+    stopped: { reason: LOW_BALANCE, at: "13 Dec 2026, 04:05 PM" },
+    groups: [
+      {
+        id: "primary",
+        label: "Template",
+        slots: [
+          slot("ofd_sms_out_for_delivery", {
+            category: "sms",
+            status: "active",
+            firstSentAt: null,
+            stopped: { reason: LOW_BALANCE, at: "13 Dec 2026, 04:05 PM", unsent: 2448 },
+            byCategory: {},
+            attempts: [],
+          }),
+        ],
+      },
+    ],
+  },
+];
+
+const OFD_LOW_BALANCE_BROADCAST = sequenceBroadcast(
+  {
+    id: "271671",
+    name: "13-DEC-2026-OFD-LOW-BALANCE",
+    status: "stopped",
+    stoppedReason: LOW_BALANCE,
+    channel: "whatsapp",
+    channels: ["whatsapp", "sms"],
+    templateName: "out_for_delivery_eta",
+    createdAt: "12 Dec 2026, 07:10 PM",
+    scheduledAt: "13 Dec 2026, 09:30 AM",
+    startedAt: "13 Dec 2026, 09:30 AM",
+    retryEnabled: true,
+    segments: ["Orders out for delivery today"],
+    estimatedAudience: 31000,
+    orders: 0,
+    revenue: 0,
+    categoryChangedAt: "13 Dec 2026, 10:05 AM",
+    windows: { utility: "09:30 AM – 04:05 PM", marketing: "09:52 AM – 10:05 AM" },
+  },
+  OFD_LOW_BALANCE_SEQUENCE,
+);
+
 // ── Multichannel "BF sale" marketing broadcast ──────────────────────────────────────────────
 // Primary: max-price Marketing template, paused by Meta mid-run → pausing Fallback 1 auto-duplicated it
 // with an opt-out quick reply + footer. Follow-up 1 (2 hr after failure): main template disabled →
@@ -413,6 +575,7 @@ const BF_BROADCAST = sequenceBroadcast(
 
 export const BROADCASTS = [
   OFD_BROADCAST,
+  OFD_LOW_BALANCE_BROADCAST,
   BF_BROADCAST,
   {
     id: "271606",

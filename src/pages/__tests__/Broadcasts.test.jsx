@@ -86,11 +86,12 @@ describe("BroadcastsPage", () => {
       "Broadcast", "Channel", "Status", "Sent", "Delivered", "Read", "Clicked",
       "Orders", "Revenue", "Spent", "ROI", "Actions",
     ]);
-    expect(screen.getAllByTestId(/^broadcasts-row-/)).toHaveLength(7);
+    expect(screen.getAllByTestId(/^broadcasts-row-/)).toHaveLength(8);
 
     fireEvent.click(screen.getByTestId("broadcasts-filter-changed"));
     expect(screen.getAllByTestId(/^broadcasts-row-/).map((el) => el.dataset.testid)).toEqual([
       "broadcasts-row-271688",
+      "broadcasts-row-271671",
       "broadcasts-row-271606",
       "broadcasts-row-271355",
     ]);

@@ -41,6 +41,8 @@ describe("MessagePreviewSequence", () => {
     expect(screen.getByTestId("preview-group-primary")).toHaveAttribute("aria-selected", "true");
     const slot = screen.getByTestId("preview-slot-primary-1");
     expect(within(slot).getByTestId("slot-first-sent")).toHaveTextContent("14 Dec 2026, 09:00 AM");
+    expect(within(slot).getByText("Marketing", { selector: "div > span" })).toBeInTheDocument();
+    expect(within(slot).queryByText("Utility", { selector: "div > span" })).not.toBeInTheDocument();
     expect(within(slot).getByTestId("cat-utility-sent")).toHaveTextContent("18,420");
     expect(within(slot).getByTestId("cat-marketing-sent")).toHaveTextContent("14");
     expect(within(slot).getByTestId("cat-total-sent")).toHaveTextContent("18,434");
@@ -155,5 +157,51 @@ describe("BF sale broadcast", () => {
     expect(within(screen.getByTestId("preview-slot-templatePaused-2")).getByTestId("slot-status")).toHaveTextContent("Active");
     fireEvent.click(screen.getByTestId("fallback-step-templatePaused-3"));
     expect(within(screen.getByTestId("preview-slot-templatePaused-3")).getByTestId("slot-not-run")).toBeInTheDocument();
+  });
+});
+
+describe("ofd low-balance broadcast", () => {
+  const lb = BROADCASTS.find((b) => b.id === "271671");
+  const slots = (step) => step.groups.flatMap((g) => g.slots);
+
+  test("data: primary template active (re-categorised) → category Fallback 1 stopped on low balance; pausing never ran; follow-ups cut short", () => {
+    expect(lb.status).toBe("stopped");
+    const [primary, fu1, fu2] = lb.sequence;
+    const [main] = primary.groups[0].slots;
+    expect(main.status).toBe("active");
+    expect(main.byCategory.marketing.sent).toBeGreaterThan(1000);
+    const [cat1, cat2] = primary.groups[1].slots;
+    expect([cat1.status, !!cat1.stopped, cat1.firstSentAt != null]).toEqual(["active", true, true]);
+    expect(cat2.firstSentAt).toBeNull();
+    primary.groups[2].slots.forEach((sl) => { expect(sl.firstSentAt).toBeNull(); expect(sl.attempts).toEqual([]); });
+    expect(fu1.groups[0].slots[0].stopped.unsent).toBe(1208);
+    expect(fu1.groups[0].slots[0].attempts).toHaveLength(2);
+    expect(fu2.groups[0].slots[0].firstSentAt).toBeNull();
+    lb.sequence.flatMap(slots).forEach((sl) =>
+      ["sent", "delivered", "read", "clicked"].forEach((k) =>
+        expect(sl.attempts.reduce((t, a) => t + a[k], 0)).toBe(Object.values(sl.byCategory).reduce((t, v) => t + v[k], 0))));
+  });
+
+  test("UI: stopped chips, banner on Fallback 1, pausing fallbacks empty, follow-ups stopped", () => {
+    render(<MessagePreviewSequence sequence={lb.sequence} />);
+    expect(screen.getByTestId("step-stopped")).toHaveTextContent("Stopped 11:20 AM · low balance");
+    expect(within(screen.getByTestId("preview-slot-primary-1")).getByTestId("slot-status")).toHaveTextContent("Active");
+
+    fireEvent.click(screen.getByTestId("preview-group-categoryChange"));
+    expect(screen.getByTestId("fallback-step-categoryChange-1")).toHaveTextContent("stopped");
+    const cat1 = screen.getByTestId("preview-slot-categoryChange-1");
+    expect(within(cat1).getByTestId("slot-status")).toHaveTextContent("Active");
+    expect(within(cat1).getByTestId("slot-stopped")).toHaveTextContent("Stopped at 11:20 AM: wallet balance too low. 9,200 messages not sent.");
+
+    fireEvent.click(screen.getByTestId("preview-group-templatePaused"));
+    expect(within(screen.getByTestId("preview-slot-templatePaused-1")).getByTestId("slot-not-run")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("preview-step-followup-1"));
+    expect(screen.getByTestId("slot-stopped")).toHaveTextContent("1,208 messages not sent");
+    expect(screen.getByTestId("retry-total-retry-rounds")).toHaveTextContent("1");
+
+    fireEvent.click(screen.getByTestId("preview-step-followup-2"));
+    expect(screen.getByTestId("slot-stopped")).toHaveTextContent("Didn't start at 04:05 PM");
+    expect(screen.getByTestId("slot-not-run")).toHaveTextContent("the step stopped before this template could run");
   });
 });
