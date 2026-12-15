@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Plus, X, ChevronLeft, ChevronRight, MessageSquareDashed } from "lucide-react";
 import { WABA_NUMBERS } from "@/components/flows/builder/nodes/WhatsAppNode/data/mockTemplates";
 import { SMS_SENDER_IDS, MOCK_SMS_TEMPLATES } from "@/components/flows/builder/nodes/SMSNode/data/mockData";
@@ -39,8 +39,9 @@ let seq = 0;
 const newLevel = (mode = "select") => ({ id: `fb_${Date.now()}_${seq++}`, channel: "whatsapp", senderId: "", mode, template: null, variableMap: {}, utm: { enabled: false } });
 // Levels saved before per-level modes: the old trigger-wide "duplicate" choice applies to them.
 // Category-change levels never duplicate (their trigger carries no mode); paused levels default to the old trigger-wide choice.
-const levelMode = (level, trigger, triggerKey) => (triggerKey === "categoryChange" ? "select" : level.mode || (trigger?.mode === "duplicate" ? "duplicate" : "select"));
-export const isLevelReady = (level, trigger, triggerKey) => (level.channel === "whatsapp" && levelMode(level, trigger, triggerKey) === "duplicate") || !!level.template;
+// Auto duplicate is only offered on Fallback 1 of template pausing; every later fallback picks a template.
+const levelMode = (level, trigger, triggerKey, index = 0) => (triggerKey === "categoryChange" || index > 0 ? "select" : level.mode || (trigger?.mode === "duplicate" ? "duplicate" : "select"));
+export const isLevelReady = (level, trigger, triggerKey, index = 0) => (level.channel === "whatsapp" && levelMode(level, trigger, triggerKey, index) === "duplicate") || !!level.template;
 
 // "Fallback on template category change" only applies to Utility templates (Meta re-categorising them as Marketing).
 export const isUtilityTemplate = (t) => /utility/i.test(t?.category || "") || /utility/i.test(t?.type || "");
@@ -74,7 +75,7 @@ function LevelEditor({ level, mode, triggerKey, index, onChange, onOpenPicker, t
   const setUtm = (p) => set({ utm: { ...utm, ...p } });
   const isWA = level.channel === "whatsapp";
   // Auto-duplicate with opt-out only applies to a paused template; category-change fallbacks always pick a template.
-  const canDuplicate = isWA && triggerKey === "templatePaused";
+  const canDuplicate = isWA && triggerKey === "templatePaused" && index === 0;
   const selectBlock = level.template ? (
     <span className="flex items-center gap-3 rounded-md border border-border bg-white px-3 py-2 text-[13px]" data-testid={`${testId}-template`}>
       <span className="flex-1 min-w-0 truncate">{level.template.name}</span>
@@ -182,7 +183,7 @@ function LevelEditor({ level, mode, triggerKey, index, onChange, onOpenPicker, t
 function LevelTabs({ triggerKey, trigger, levels, defaultMode, onChange, onOpenPicker }) {
   const [active, setActive] = useState(0);
   const idx = Math.min(active, levels.length - 1);
-  const add = () => { onChange([...levels, newLevel(defaultMode)]); setActive(levels.length); };
+  const add = () => { onChange([...levels, newLevel(levels.length === 0 ? defaultMode : "select")]); setActive(levels.length); };
   const remove = (i) => { onChange(levels.filter((_, j) => j !== i)); setActive(Math.max(0, i <= idx ? idx - 1 : idx)); };
   const tid = `fallback-${triggerKey}`;
   // An auto duplicate as Fallback 1 is the only fallback for template pausing: no more levels after it.
@@ -204,7 +205,7 @@ function LevelTabs({ triggerKey, trigger, levels, defaultMode, onChange, onOpenP
               className={`px-2.5 py-2 text-[12.5px] font-medium ${i === idx ? "text-primary" : "text-text-secondary hover:text-text-primary"}`}
             >
               Fallback {i + 1}
-              {isLevelReady(l, trigger, triggerKey) ? "" : <span className="ml-1 text-amber-500" title="No template selected">•</span>}
+              {isLevelReady(l, trigger, triggerKey, i) ? "" : <span className="ml-1 text-amber-500" title="No template selected">•</span>}
             </button>
             {levels.length > 1 && (
               <button type="button" aria-label={`Remove fallback ${i + 1}`} onClick={() => remove(i)} className="mr-1 rounded p-0.5 text-text-muted opacity-0 hover:bg-slate-200 group-hover:opacity-100">
@@ -234,7 +235,7 @@ function LevelTabs({ triggerKey, trigger, levels, defaultMode, onChange, onOpenP
       <LevelEditor
         key={levels[idx].id}
         level={levels[idx]}
-        mode={levelMode(levels[idx], trigger, triggerKey)}
+        mode={levelMode(levels[idx], trigger, triggerKey, idx)}
         triggerKey={triggerKey}
         index={idx}
         testId={`${tid}-level`}
@@ -425,7 +426,7 @@ export function buildPreviewSlides(cc) {
     (t.levels || []).forEach((l, i) => {
       const label = `${TRIGGERS[key].short} · Fallback ${i + 1}`;
       const base = { key: `${key}-${l.id}`, group: key, trigger: key, index: i, level: i + 1, channel: l.channel };
-      if (l.channel === "whatsapp" && levelMode(l, t, key) === "duplicate") {
+      if (l.channel === "whatsapp" && levelMode(l, t, key, i) === "duplicate") {
         if (!cc.template) return;
         const footer = [cc.template.footer, OPT_OUT_LINE].filter(Boolean).join(" · ");
         slides.push({ ...base, auto: true, label: `${label} · Auto duplicate`, template: { ...cc.template, footer }, variableMap: cc.variableMap || {} });
@@ -464,6 +465,18 @@ export function SwipeArea({ count, index, onIndex, header, children }) {
   const moved = useRef(false);
   const wheel = useRef({ dx: 0, lock: 0 });
   const [dx, setDx] = useState(0);
+  // Slide the new template in from the side we're moving towards.
+  const lastIndex = useRef(index);
+  const [enter, setEnter] = useState(0);
+  useLayoutEffect(() => {
+    if (lastIndex.current === index) return undefined;
+    const dir = index > lastIndex.current ? 1 : -1;
+    lastIndex.current = index;
+    setEnter(dir * 56);
+    let inner;
+    const outer = requestAnimationFrame(() => { inner = requestAnimationFrame(() => setEnter(0)); });
+    return () => { cancelAnimationFrame(outer); cancelAnimationFrame(inner); };
+  }, [index]);
   const go = (d) => {
     const next = index + d;
     if (next >= 0 && next < count) onIndex(next);
@@ -530,7 +543,11 @@ export function SwipeArea({ count, index, onIndex, header, children }) {
       <div className="overflow-hidden">
         <div
           data-testid="preview-swipe-track"
-          style={{ transform: `translateX(${dx}px)`, transition: dx ? "none" : "transform 200ms ease-out" }}
+          style={{
+            transform: `translateX(${dx || enter}px)`,
+            opacity: enter ? 0 : 1,
+            transition: dx || enter ? "none" : "transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out",
+          }}
         >
           {children}
         </div>
@@ -551,7 +568,10 @@ export function PreviewCarousel({ slides, index, onIndex }) {
     .filter((g) => g.items.length);
   const inGroup = groups.find((g) => g.id === current.group)?.items || [];
   const pos = inGroup.findIndex((sl) => sl.i === index);
-  const step = (d) => { const next = inGroup[pos + d]; if (next) onIndex(next.i); };
+  // ‹ › run through the whole sequence: Primary → Category change fallbacks → Template paused fallbacks.
+  const prev = slides[index - 1];
+  const next = slides[index + 1];
+  const nameOf = (sl) => (sl.group === "primary" ? "Primary" : `${GROUP_LABEL[sl.group]} · Fallback ${sl.level}`);
 
   return (
     <div className="mb-3" data-testid="preview-carousel">
@@ -577,14 +597,23 @@ export function PreviewCarousel({ slides, index, onIndex }) {
         })}
       </div>
 
-      {current.group !== "primary" && (
-        <div
-          className="mt-2 flex items-center gap-2"
-          data-testid="preview-stepper"
+      <div className="mt-2 flex items-center gap-2" data-testid="preview-stepper">
+        <button
+          type="button"
+          aria-label={prev ? `Previous: ${nameOf(prev)}` : "Previous"}
+          title={prev ? nameOf(prev) : undefined}
+          data-testid="preview-prev"
+          disabled={!prev}
+          onClick={() => onIndex(index - 1)}
+          className="rounded p-0.5 text-text-secondary hover:bg-slate-100 disabled:opacity-30"
         >
-          <button type="button" aria-label="Previous fallback" data-testid="preview-prev" disabled={pos <= 0} onClick={() => step(-1)} className="rounded p-0.5 text-text-secondary hover:bg-slate-100 disabled:opacity-30"><ChevronLeft size={16} /></button>
-          <div className="flex flex-1 items-center justify-center gap-1">
-            {inGroup.map((sl, k) => (
+          <ChevronLeft size={16} />
+        </button>
+        <div className="flex flex-1 items-center justify-center gap-1">
+          {current.group === "primary" ? (
+            <span className="flex h-6 items-center rounded-full bg-primary px-2.5 text-[11px] font-semibold text-white" data-testid="preview-step-primary">Primary</span>
+          ) : (
+            inGroup.map((sl, k) => (
               <React.Fragment key={sl.key}>
                 {k > 0 && <span className="h-px w-3 bg-slate-300" />}
                 <button
@@ -599,16 +628,26 @@ export function PreviewCarousel({ slides, index, onIndex }) {
                   {sl.empty && <span className="ml-0.5 h-1.5 w-1.5 rounded-full bg-amber-500" aria-label="No template selected" />}
                 </button>
               </React.Fragment>
-            ))}
-          </div>
-          <button type="button" aria-label="Next fallback" data-testid="preview-next" disabled={pos >= inGroup.length - 1} onClick={() => step(1)} className="rounded p-0.5 text-text-secondary hover:bg-slate-100 disabled:opacity-30"><ChevronRight size={16} /></button>
+            ))
+          )}
         </div>
-      )}
-      {current.group !== "primary" && (
-        <div className="mt-1 text-center text-[11px] text-text-muted" data-testid="preview-slide-label">
-          Fallback {current.level}{current.auto ? " · Auto duplicate" : ""}{current.empty ? " · No template" : ""} · {pos + 1} of {inGroup.length}
-        </div>
-      )}
+        <button
+          type="button"
+          aria-label={next ? `Next: ${nameOf(next)}` : "Next"}
+          title={next ? nameOf(next) : undefined}
+          data-testid="preview-next"
+          disabled={!next}
+          onClick={() => onIndex(index + 1)}
+          className="rounded p-0.5 text-text-secondary hover:bg-slate-100 disabled:opacity-30"
+        >
+          <ChevronRight size={16} />
+        </button>
+      </div>
+      <div className="mt-1 text-center text-[11px] text-text-muted" data-testid="preview-slide-label">
+        {current.group === "primary"
+          ? "Primary"
+          : `Fallback ${current.level}${current.auto ? " · Auto duplicate" : ""}${current.empty ? " · No template" : ""} · ${pos + 1} of ${inGroup.length}`}
+      </div>
     </div>
   );
 }

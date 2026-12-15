@@ -54,7 +54,9 @@ describe("fallback previews", () => {
     rerender(<CampaignContentPanel step={useBroadcastBuilderStore.getState().sequence[0]} />);
     expect(screen.getByTestId("preview-group-primary")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("template-preview-mode")).toBeInTheDocument();
-    expect(screen.queryByTestId("preview-stepper")).not.toBeInTheDocument();
+    expect(screen.getByTestId("preview-step-primary")).toBeInTheDocument();
+    expect(screen.getByTestId("preview-prev")).toBeDisabled();
+    expect(screen.getByTestId("preview-slide-label")).toHaveTextContent(/^Primary$/);
     expect(screen.getByTestId("preview-group-categoryChange")).toHaveTextContent("Category change2");
     expect(screen.getByTestId("preview-group-templatePaused")).toHaveTextContent("Template paused1");
 
@@ -62,10 +64,10 @@ describe("fallback previews", () => {
     fireEvent.click(screen.getByTestId("preview-group-categoryChange"));
     expect(screen.getByTestId("preview-slide-label")).toHaveTextContent("Fallback 1 · 1 of 2");
     expect(screen.getByTestId("text-template-preview")).toHaveTextContent("Hurry, almost sold out!");
-    expect(screen.getByTestId("preview-prev")).toBeDisabled();
+    expect(screen.getByTestId("preview-prev")).toHaveAttribute("aria-label", "Previous: Primary");
     fireEvent.click(screen.getByTestId("preview-next"));
     expect(screen.getByTestId("preview-slide-label")).toHaveTextContent("Fallback 2 · 2 of 2");
-    expect(screen.getByTestId("preview-next")).toBeDisabled();
+    expect(screen.getByTestId("preview-next")).toHaveAttribute("aria-label", "Next: Template paused · Fallback 1");
     fireEvent.click(screen.getByTestId("preview-step-1"));
     expect(screen.getByTestId("preview-slide-label")).toHaveTextContent("Fallback 1 · 1 of 2");
 
@@ -200,5 +202,35 @@ describe("fallback previews", () => {
     expect(get().channel_config.fallbacks.categoryChange.levels[1].template.id).toBe("sms_001");
     expect(screen.getByTestId("text-template-preview")).toBeInTheDocument();
     expect(screen.getByTestId("fallback-slide-text-change")).toHaveValue("sms_001");
+  });
+
+  test("‹ › walk the whole sequence continuously: Primary → category change → template paused, and back", () => {
+    const S = useBroadcastBuilderStore;
+    S.getState().reset();
+    S.getState().addPrimaryStep("whatsapp");
+    const id = S.getState().sequence[0].id;
+    S.getState().updateStepChannelConfig(id, {
+      template: primary,
+      fallbacks: { categoryChange: { enabled: true, levels: [{ id: "a", channel: "sms", template: sms }, { id: "b", channel: "whatsapp", template: { ...primary, name: "ofd_2" } }] }, templatePaused: { enabled: true, levels: [{ id: "c", channel: "whatsapp", mode: "duplicate" }] } },
+    });
+    render(<CampaignContentPanel step={S.getState().sequence[0]} />);
+    const selected = () => ["primary", "categoryChange", "templatePaused"].find((g) => screen.getByTestId(`preview-group-${g}`).getAttribute("aria-selected") === "true");
+    const seen = [];
+    for (let k = 0; k < 4; k += 1) {
+      seen.push(`${selected()}:${screen.getByTestId("preview-slide-label").textContent}`);
+      if (k < 3) fireEvent.click(screen.getByTestId("preview-next"));
+    }
+    expect(seen).toEqual([
+      "primary:Primary",
+      "categoryChange:Fallback 1 · 1 of 2",
+      "categoryChange:Fallback 2 · 2 of 2",
+      "templatePaused:Fallback 1 · Auto duplicate · 1 of 1",
+    ]);
+    expect(screen.getByTestId("preview-next")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("preview-prev"));
+    fireEvent.click(screen.getByTestId("preview-prev"));
+    fireEvent.click(screen.getByTestId("preview-prev"));
+    expect(screen.getByTestId("template-preview-mode")).toBeInTheDocument();
+    expect(screen.getByTestId("preview-prev")).toBeDisabled();
   });
 });

@@ -56,7 +56,13 @@ const OFD_BODIES = {
 
 const RATES = { utility: 0.15, marketing: 0.85, sms: 0.12 };
 const attempt = (label, sent, delivered, read, clicked) => ({ label, sent, delivered, read, clicked });
-const vol = (category, sent, delivered, read, clicked) => ({ [category]: { sent, delivered, read, clicked, rate: RATES[category] } });
+// Attributed orders and revenue per category: a share of clicks converts, at a typical order value.
+const CONVERSION = { utility: 0.18, marketing: 0.3, sms: 0.12 };
+const ORDER_VALUE = { utility: 540, marketing: 1280, sms: 480 };
+const vol = (category, sent, delivered, read, clicked) => {
+  const orders = Math.round(clicked * CONVERSION[category]);
+  return { [category]: { sent, delivered, read, clicked, rate: RATES[category], orders, revenue: orders * ORDER_VALUE[category] } };
+};
 const slot = (name, extra) => ({ name, preview: OFD_BODIES[name], ...extra });
 
 const OFD_SEQUENCE = [
@@ -225,7 +231,7 @@ function sequenceBroadcast(base, sequence) {
       };
     });
   const { windows, ...rest } = base;
-  return { ...rest, sequence, sent, delivered, read: sumOf(all, "read"), clicked: sumOf(all, "clicked"), failures, templates };
+  return { ...rest, sequence, sent, delivered, read: sumOf(all, "read"), clicked: sumOf(all, "clicked"), orders: sumOf(all, "orders"), revenue: sumOf(all, "revenue"), failures, templates };
 }
 
 const OFD_BROADCAST = sequenceBroadcast(

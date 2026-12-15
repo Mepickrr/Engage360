@@ -107,7 +107,7 @@ describe("WhatsAppBroadcastDetails", () => {
     expect(getStep().channel_config.fallbacks.categoryChange.levels[0].utm.enabled).toBe(false);
   });
 
-  it("every fallback tab offers auto-duplicate with opt-out next to Select template; pausing defaults to duplicate, category change to select", () => {
+  it("only Fallback 1 of template pausing offers auto-duplicate with opt-out next to Select template; pausing defaults to duplicate, category change to select", () => {
     useBroadcastBuilderStore.getState().addPrimaryStep("whatsapp");
     useBroadcastBuilderStore.getState().updateStepChannelConfig(getStep().id, { template: { name: "t1", category: "Utility" } });
     const { rerender } = render(<WhatsAppBroadcastDetails step={getStep()} />);
@@ -130,10 +130,13 @@ describe("WhatsAppBroadcastDetails", () => {
     expect(screen.getByTestId("fallback-templatePaused-count")).toHaveTextContent("1/4");
     fireEvent.click(screen.getByTestId("fallback-templatePaused-add"));
     r();
-    expect(screen.getByTestId("fallback-templatePaused-level-mode-duplicate")).toBeChecked();
-    fireEvent.click(screen.getByTestId("fallback-templatePaused-level-mode-select"));
-    r();
+    // Fallback 2+: no auto-duplicate option, straight to Select template
+    expect(screen.queryByTestId("fallback-templatePaused-level-mode-duplicate")).not.toBeInTheDocument();
+    expect(screen.getByTestId("fallback-templatePaused-levels")).not.toHaveTextContent("Reply STOP to opt out");
     expect(getStep().channel_config.fallbacks.templatePaused.levels.map((l) => l.mode)).toEqual(["select", "select"]);
+    fireEvent.click(screen.getByTestId("fallback-templatePaused-tab-1"));
+    expect(screen.getByTestId("fallback-templatePaused-level-mode-duplicate")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("fallback-templatePaused-tab-2"));
     expect(screen.getByTestId("fallback-templatePaused-level-select-template")).toBeInTheDocument();
 
     // Category change: no auto-duplicate option, straight to Select template

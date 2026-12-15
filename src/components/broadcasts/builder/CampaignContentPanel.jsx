@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { MessageSquareDashed } from "lucide-react";
+import { MessageSquareDashed, Send } from "lucide-react";
+import TestModeModal from "./TestModeModal";
 import { useBroadcastBuilderStore } from "@/store/broadcastBuilderStore";
 import TemplatePreview from "@/components/flows/builder/nodes/WhatsAppNode/TemplatePreview";
 import UnifiedTemplateModal from "@/components/flows/builder/nodes/WhatsAppNode/UnifiedTemplateModal";
@@ -34,6 +35,7 @@ export default function CampaignContentPanel({ step }) {
   const setPicker = useBroadcastBuilderStore((s) => s.setTemplatePicker);
   const [slideIndex, setSlideIndex] = useState(0);
   const [fallbackPicker, setFallbackPicker] = useState(null); // { trigger, index, mode }
+  const [testing, setTesting] = useState(null); // { templateName, label }
 
   if (!step) {
     return <div className="w-[340px] shrink-0 bg-white p-4" data-testid="campaign-content-panel" />;
@@ -67,6 +69,11 @@ export default function CampaignContentPanel({ step }) {
 
   const slides = buildPreviewSlides(cc);
   const slide = slides[slideIndex] && slideIndex > 0 ? slides[slideIndex] : null;
+  // The template on screen (primary or a fallback), for "Test now". Placeholders have nothing to test.
+  const shown = slides[Math.min(slideIndex, slides.length - 1)] || (template && { label: "Primary", template });
+  const testTarget = shown && !shown.empty && shown.template
+    ? { templateName: shown.auto ? `Copy of ${shown.template.name}` : shown.template.name, label: shown.label === "Primary" || !shown.label ? "Primary" : shown.label }
+    : null;
   const isSetup = typeof picker === "string" && picker.startsWith("setup");
 
   return (
@@ -115,6 +122,18 @@ export default function CampaignContentPanel({ step }) {
       )}
       </SwipeArea>
       )}
+      {testTarget && (
+        <button
+          type="button"
+          data-testid="test-now-btn"
+          onClick={() => setTesting(testTarget)}
+          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-md border border-primary/40 bg-white px-3 py-2 text-[12px] font-medium text-primary hover:bg-primary/5"
+        >
+          <Send size={13} />
+          Test now
+        </button>
+      )}
+      <TestModeModal open={!!testing} onClose={() => setTesting(null)} templateName={testing?.templateName} label={testing?.label} />
       {!template && (
         <div
           data-testid="template-preview-empty"

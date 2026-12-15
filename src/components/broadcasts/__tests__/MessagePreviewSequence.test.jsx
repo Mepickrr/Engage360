@@ -41,8 +41,14 @@ describe("MessagePreviewSequence", () => {
     expect(screen.getByTestId("preview-group-primary")).toHaveAttribute("aria-selected", "true");
     const slot = screen.getByTestId("preview-slot-primary-1");
     expect(within(slot).getByTestId("slot-first-sent")).toHaveTextContent("14 Dec 2026, 09:00 AM");
-    expect(within(slot).getByText("Marketing", { selector: "div > span" })).toBeInTheDocument();
-    expect(within(slot).queryByText("Utility", { selector: "div > span" })).not.toBeInTheDocument();
+    expect(within(within(slot).getByTestId("slot-header")).getByText("Marketing")).toBeInTheDocument();
+    expect(within(within(slot).getByTestId("slot-header")).queryByText("Utility")).not.toBeInTheDocument();
+    // template analytics: Utility + Marketing + Total cards, with orders and revenue
+    const table = within(slot).getByTestId("slot-category-table");
+    expect(within(table).getByTestId("cat-utility-orders")).toHaveTextContent(String(Math.round(2310 * 0.18)));
+    expect(within(table).getByTestId("cat-utility-revenue")).toHaveTextContent("₹2,24,640.00");
+    expect(within(table).getByTestId("cat-total-orders")).toHaveTextContent("416");
+    expect(within(table).getByTestId("cat-utility-delivered").nextSibling).toHaveTextContent("88.0% of sent");
     expect(within(slot).getByTestId("cat-utility-sent")).toHaveTextContent("18,420");
     expect(within(slot).getByTestId("cat-marketing-sent")).toHaveTextContent("14");
     expect(within(slot).getByTestId("cat-total-sent")).toHaveTextContent("18,434");
@@ -201,5 +207,44 @@ describe("ofd low-balance broadcast", () => {
     fireEvent.click(screen.getByTestId("preview-step-followup-2"));
     expect(screen.getByTestId("slot-stopped")).toHaveTextContent("Didn't start at 04:05 PM");
     expect(screen.getByTestId("slot-not-run")).toHaveTextContent("the step stopped before this template could run");
+  });
+});
+
+describe("continuous navigation in the analytics preview", () => {
+  test("‹ › walk Primary → category change fallbacks → template pausing fallbacks and back; swipe does the same", () => {
+    render(<MessagePreviewSequence sequence={ofd.sequence} />);
+    const selected = () => ["primary", "categoryChange", "templatePaused"].find((g) => screen.getByTestId(`preview-group-${g}`).getAttribute("aria-selected") === "true");
+    expect(screen.getByTestId("sequence-prev")).toBeDisabled();
+    expect(screen.getByTestId("sequence-label")).toHaveTextContent(/^Primary$/);
+
+    const seen = [];
+    for (let k = 0; k < 5; k += 1) {
+      seen.push(`${selected()}:${screen.getByTestId("sequence-label").textContent}`);
+      if (k < 4) fireEvent.click(screen.getByTestId("sequence-next"));
+    }
+    expect(seen).toEqual([
+      "primary:Primary",
+      "categoryChange:Fallback 1 · 1 of 2",
+      "categoryChange:Fallback 2 · 2 of 2",
+      "templatePaused:Fallback 1 · 1 of 2",
+      "templatePaused:Fallback 2 · 2 of 2",
+    ]);
+    expect(screen.getByTestId("sequence-next")).toBeDisabled();
+    expect(screen.getByTestId("preview-slot-templatePaused-2")).toBeInTheDocument();
+
+    // swipe right on the card goes back across the type boundary
+    const track = screen.getByTestId("preview-swipe-track");
+    const swipe = (from, to) => {
+      fireEvent.touchStart(track, { touches: [{ clientX: from }] });
+      fireEvent.touchMove(track, { touches: [{ clientX: to }] });
+      fireEvent.touchEnd(track, { changedTouches: [{ clientX: to }] });
+    };
+    swipe(100, 200);
+    swipe(100, 200);
+    expect(selected()).toBe("categoryChange");
+    expect(screen.getByTestId("preview-slot-categoryChange-2")).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByTestId("preview-swipe-area"), { key: "ArrowLeft" });
+    fireEvent.keyDown(screen.getByTestId("preview-swipe-area"), { key: "ArrowLeft" });
+    expect(screen.getByTestId("preview-slot-primary-1")).toBeInTheDocument();
   });
 });

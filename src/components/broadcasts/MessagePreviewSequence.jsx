@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { SwipeArea } from "./builder/FallbackLevels";
 import { MessageCircle, MessageSquare, Clock, RotateCw, Info, ExternalLink, Reply, Copy, ChevronLeft, ChevronRight, Tag, CopyPlus, Wallet } from "lucide-react";
 import { CATEGORY_META } from "./data";
 
@@ -84,50 +85,91 @@ function Bubble({ preview, channel }) {
 }
 
 // Template analytics: one column per billed category (+ Total when more than one).
-function CategoryTable({ byCategory }) {
-  const cols = Object.entries(byCategory).map(([category, v]) => ({ key: category, tag: <CategoryTag category={category} />, ...v, spend: v.delivered * v.rate }));
-  const showTotal = cols.length > 1;
-  const total = showTotal && {
-    key: "total",
-    tag: <span className="inline-flex rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-700">Total</span>,
-    sent: cols.reduce((s, c) => s + c.sent, 0),
-    delivered: cols.reduce((s, c) => s + c.delivered, 0),
-    read: cols.some((c) => c.read != null) ? cols.reduce((s, c) => s + (c.read || 0), 0) : null,
-    clicked: cols.reduce((s, c) => s + c.clicked, 0),
-    rate: null,
-    spend: cols.reduce((s, c) => s + c.spend, 0),
-  };
-  const all = showTotal ? [...cols, total] : cols;
-  const rows = [
-    ["Sent", (c) => num(c.sent)],
-    ["Delivered", (c) => num(c.delivered), (c) => pct(c.delivered, c.sent)],
-    ["Read", (c) => num(c.read), (c) => (c.read == null ? "" : pct(c.read, c.delivered))],
-    ["Clicked", (c) => num(c.clicked), (c) => pct(c.clicked, c.read ?? c.delivered)],
-    ["Rate", (c) => (c.rate == null ? "" : `₹${c.rate.toFixed(2)}`), (c) => (c.rate == null ? "" : "/ msg")],
-    ["Spend", (c) => rupees(c.spend)],
-  ];
+// Template analytics, in the drawer's card style: one card per category (+ Total when it changed mid-run).
+// Values sit on their own line with the % underneath, so every column lines up.
+function Metric({ label, value, sub, testId, strong }) {
   return (
-    <table className="w-full text-[12px]" data-testid="slot-category-table">
-      <thead>
-        <tr>
-          <th className="w-[84px]" />
-          {all.map((c) => <th key={c.key} className="pb-1.5 text-right font-normal">{c.tag}</th>)}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(([label, val, sub]) => (
-          <tr key={label} className="border-t border-slate-100">
-            <td className={`py-1.5 text-slate-500 ${label === "Spend" ? "font-semibold text-slate-700" : ""}`}>{label}</td>
-            {all.map((c) => (
-              <td key={c.key} className={`py-1.5 text-right tabular-nums ${c.key === "total" ? "bg-violet-50/50" : ""}`} data-testid={`cat-${c.key}-${label.toLowerCase()}`}>
-                <span className={`font-semibold ${label === "Spend" ? "text-slate-900" : "text-slate-800"}`}>{val(c)}</span>
-                {sub && sub(c) && <span className="ml-1 text-[10px] text-slate-400">{sub(c)}</span>}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="min-w-0">
+      <div className="text-[10px] uppercase tracking-wide text-slate-400">{label}</div>
+      <div className={`mt-0.5 truncate tabular-nums ${strong ? "text-[14px] font-bold text-slate-900" : "text-[13px] font-semibold text-slate-900"}`} data-testid={testId}>
+        {value}
+      </div>
+      <div className="h-[14px] truncate text-[10px] tabular-nums text-slate-400">{sub || ""}</div>
+    </div>
+  );
+}
+
+const METRIC_GROUPS = [
+  ["Delivery", [
+    ["sent", "Sent", (c) => num(c.sent)],
+    ["delivered", "Delivered", (c) => num(c.delivered), (c) => `${pct(c.delivered, c.sent)} of sent`],
+    ["read", "Read", (c) => (c.read == null ? "—" : num(c.read)), (c) => (c.read == null ? "Not tracked" : `${pct(c.read, c.delivered)} of delivered`)],
+    ["clicked", "Clicked", (c) => num(c.clicked), (c) => `${pct(c.clicked, c.read ?? c.delivered)} of ${c.read == null ? "delivered" : "read"}`],
+  ]],
+  ["Spend", [
+    ["rate", "Rate", (c) => (c.rate == null ? "—" : `₹${c.rate.toFixed(2)}`), (c) => (c.rate == null ? "" : "per message")],
+    ["spend", "Spent", (c) => rupees(c.spend), (c) => c.share],
+  ]],
+  ["Return", [
+    ["orders", "Orders", (c) => num(c.orders)],
+    ["revenue", "Revenue", (c) => rupees(c.revenue), (c) => (c.spend ? `${(c.revenue / c.spend).toFixed(1)}× ROI` : "")],
+  ]],
+];
+const METRICS = METRIC_GROUPS.flatMap(([, metrics]) => metrics);
+
+function CategoryTable({ byCategory }) {
+  const cols = Object.entries(byCategory).map(([category, v]) => ({ key: category, ...v, orders: v.orders || 0, revenue: v.revenue || 0, spend: v.delivered * v.rate }));
+  const multi = cols.length > 1;
+  const sumK = (k) => cols.reduce((t, c) => t + (c[k] || 0), 0);
+  const totalSpend = sumK("spend");
+  if (multi) cols.forEach((c) => { c.share = `${pct(c.spend, totalSpend)} of spend`; });
+  const total = multi && {
+    key: "total",
+    sent: sumK("sent"),
+    delivered: sumK("delivered"),
+    read: cols.some((c) => c.read != null) ? sumK("read") : null,
+    clicked: sumK("clicked"),
+    rate: null,
+    spend: totalSpend,
+    orders: sumK("orders"),
+    revenue: sumK("revenue"),
+  };
+
+  // One category: a single card with all metrics in one 4-column grid.
+  if (!multi) {
+    const c = cols[0];
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-3" data-testid="slot-category-table">
+        <CategoryTag category={c.key} />
+        <div className="mt-3 grid grid-cols-4 gap-x-3 gap-y-2.5 border-t border-slate-100 pt-2.5">
+          {METRICS.map(([k, label, val, sub]) => (
+            <Metric key={k} label={label} value={val(c)} sub={sub && sub(c)} testId={`cat-${c.key}-${k}`} strong={k === "spend" || k === "revenue"} />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // Several categories: side-by-side cards, metrics stacked label-over-value, Total card tinted.
+  const cards = [...cols, total];
+  return (
+    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cards.length}, minmax(0, 1fr))` }} data-testid="slot-category-table">
+      {cards.map((c) => {
+        const isTotal = c.key === "total";
+        return (
+          <div key={c.key} className={`rounded-xl border px-3 pb-2 pt-3 ${isTotal ? "border-violet-100 bg-violet-50/70" : "border-slate-200 bg-white"}`}>
+            {isTotal
+              ? <span className="inline-flex rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-700">Total</span>
+              : <CategoryTag category={c.key} />}
+            <div className={`mt-2.5 space-y-1.5 border-t pt-2 ${isTotal ? "border-violet-100" : "border-slate-100"}`}>
+              {METRICS.map(([k, label, val, sub]) => (
+                <Metric key={k} label={label} value={val(c)} sub={sub && sub(c)} testId={`cat-${c.key}-${k}`} strong={k === "spend" || k === "revenue"} />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -186,7 +228,7 @@ function SlotCard({ slot, channel, smartRetry, testId }) {
   const ran = hasRun(slot);
   return (
     <div data-testid={testId}>
-      <div className="mb-2 flex flex-wrap items-center gap-1.5">
+      <div className="mb-2 flex flex-wrap items-center gap-1.5" data-testid="slot-header">
         <span className="mr-1 min-w-0 truncate font-mono text-[12.5px] font-semibold text-slate-900" title={slot.name}>{slot.name}</span>
         <CategoryTag category={slot.category} />
         <StatusTag status={slot.status} />
@@ -243,38 +285,86 @@ function SlotCard({ slot, channel, smartRetry, testId }) {
 }
 
 // Fallback 1 → Fallback 2 …, each chip shows the status and whether it ran.
-function FallbackStepper({ slots, index, onIndex, groupId }) {
+const groupName = (g) => (g.id === "primary" ? g.label : `${g.label} fallback`);
+const slideName = (sl) => (sl.group.id === "primary" ? sl.group.label : `${sl.group.label} · Fallback ${sl.i + 1}`);
+
+// ‹ › walk every template of the step in one run: main → category change fallbacks → template paused fallbacks.
+// The chips show the current type's templates; the label says where › goes next.
+function SequenceStepper({ slides, index, onIndex }) {
+  const current = slides[index];
+  const inGroup = slides.filter((sl) => sl.group.id === current.group.id);
+  const prev = slides[index - 1];
+  const next = slides[index + 1];
   return (
-    <div className="mb-3 flex items-center gap-2" data-testid={`fallback-stepper-${groupId}`}>
-      <button type="button" aria-label="Previous fallback" disabled={index === 0} onClick={() => onIndex(index - 1)} className="rounded p-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button>
-      <div className="flex flex-1 items-center gap-1.5">
-        {slots.map((sl, i) => (
-          <React.Fragment key={sl.name}>
-            {i > 0 && <span className="h-px w-4 bg-slate-300" />}
-            <button
-              type="button"
-              aria-current={i === index ? "step" : undefined}
-              data-testid={`fallback-step-${groupId}-${i + 1}`}
-              onClick={() => onIndex(i)}
-              className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-medium ${i === index ? "border-[#7C6CF0] bg-violet-50 text-[#5B4BD8]" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
-            >
-              <span className={`h-1.5 w-1.5 rounded-full ${hasRun(sl) ? STATUS[sl.status].dot : "bg-slate-300"}`} />
-              Fallback {i + 1}
-              {sl.stopped ? <span className="text-[10px] text-rose-600">· stopped</span> : !hasRun(sl) && <span className="text-[10px] text-slate-400">· not run</span>}
-            </button>
-          </React.Fragment>
-        ))}
+    <div className="mb-3">
+      <div className="flex items-center gap-2" data-testid={`fallback-stepper-${current.group.id}`}>
+        <button type="button" data-testid="sequence-prev" aria-label={prev ? `Previous: ${slideName(prev)}` : "Previous"} title={prev ? slideName(prev) : undefined} disabled={!prev} onClick={() => onIndex(index - 1)} className="rounded p-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button>
+        <div className="flex flex-1 flex-wrap items-center justify-center gap-1.5">
+          {current.group.id === "primary" ? (
+            <span className="flex items-center gap-1.5 rounded-full border border-[#7C6CF0] bg-violet-50 px-2.5 py-1 text-[11.5px] font-medium text-[#5B4BD8]" data-testid="sequence-step-primary">
+              <span className={`h-1.5 w-1.5 rounded-full ${hasRun(current.slot) ? STATUS[current.slot.status].dot : "bg-slate-300"}`} />
+              {current.group.label}
+            </span>
+          ) : (
+            inGroup.map((sl, k) => (
+              <React.Fragment key={sl.slot.name + k}>
+                {k > 0 && <span className="h-px w-4 bg-slate-300" />}
+                <button
+                  type="button"
+                  aria-current={sl.flat === index ? "step" : undefined}
+                  data-testid={`fallback-step-${sl.group.id}-${sl.i + 1}`}
+                  onClick={() => onIndex(sl.flat)}
+                  className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-medium ${sl.flat === index ? "border-[#7C6CF0] bg-violet-50 text-[#5B4BD8]" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${hasRun(sl.slot) ? STATUS[sl.slot.status].dot : "bg-slate-300"}`} />
+                  Fallback {sl.i + 1}
+                  {sl.slot.stopped ? <span className="text-[10px] text-rose-600">· stopped</span> : !hasRun(sl.slot) && <span className="text-[10px] text-slate-400">· not run</span>}
+                </button>
+              </React.Fragment>
+            ))
+          )}
+        </div>
+        <button type="button" data-testid="sequence-next" aria-label={next ? `Next: ${slideName(next)}` : "Next"} title={next ? slideName(next) : undefined} disabled={!next} onClick={() => onIndex(index + 1)} className="rounded p-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button>
       </div>
-      <button type="button" aria-label="Next fallback" disabled={index === slots.length - 1} onClick={() => onIndex(index + 1)} className="rounded p-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button>
+      <div className="mt-1 text-center text-[11px] text-slate-400" data-testid="sequence-label">
+        {current.group.id === "primary"
+          ? current.group.label
+          : `Fallback ${current.i + 1} · ${inGroup.indexOf(current) + 1} of ${inGroup.length}`}
+      </div>
     </div>
   );
 }
 
 function StepPanel({ step }) {
-  const [groupId, setGroupId] = useState(step.groups[0].id);
-  const [slotIndex, setSlotIndex] = useState(0);
-  const group = step.groups.find((g) => g.id === groupId) || step.groups[0];
-  const pickGroup = (id) => { setGroupId(id); setSlotIndex(0); };
+  const slides = step.groups.flatMap((g) => g.slots.map((slot, i) => ({ group: g, slot, i })));
+  slides.forEach((sl, k) => { sl.flat = k; });
+  const [index, setIndex] = useState(0);
+  const current = slides[Math.min(index, slides.length - 1)];
+  const group = current.group;
+
+  const header = (
+    <>
+      {step.groups.length > 1 && (
+        <div className="mb-3 flex rounded-lg bg-slate-100 p-0.5" role="tablist" aria-label="Template type">
+          {step.groups.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              role="tab"
+              aria-selected={g.id === group.id}
+              data-testid={`preview-group-${g.id}`}
+              onClick={() => setIndex(slides.find((sl) => sl.group.id === g.id).flat)}
+              className={`flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[11.5px] font-medium ${g.id === group.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+            >
+              {groupName(g)}
+              {g.id !== "primary" && <span className={`rounded-full px-1.5 text-[10px] ${g.id === group.id ? "bg-[#7C6CF0] text-white" : "bg-slate-200 text-slate-600"}`}>{g.slots.length}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {slides.length > 1 && <SequenceStepper slides={slides} index={current.flat} onIndex={setIndex} />}
+    </>
+  );
 
   return (
     <div>
@@ -290,33 +380,15 @@ function StepPanel({ step }) {
         )}
       </div>
 
-      {step.groups.length > 1 && (
-        <div className="mb-3 flex rounded-lg bg-slate-100 p-0.5" role="tablist" aria-label="Template type">
-          {step.groups.map((g) => (
-            <button
-              key={g.id}
-              type="button"
-              role="tab"
-              aria-selected={g.id === group.id}
-              data-testid={`preview-group-${g.id}`}
-              onClick={() => pickGroup(g.id)}
-              className={`flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[11.5px] font-medium ${g.id === group.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
-            >
-              {g.id === "primary" ? g.label : `${g.label} fallback`}
-              {g.id !== "primary" && <span className={`rounded-full px-1.5 text-[10px] ${g.id === group.id ? "bg-[#7C6CF0] text-white" : "bg-slate-200 text-slate-600"}`}>{g.slots.length}</span>}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {group.slots.length > 1 && <FallbackStepper slots={group.slots} index={slotIndex} onIndex={setSlotIndex} groupId={group.id} />}
-      <SlotCard
-        key={`${group.id}-${slotIndex}`}
-        slot={group.slots[slotIndex]}
-        channel={step.channel}
-        smartRetry={step.smartRetry}
-        testId={`preview-slot-${group.id}-${slotIndex + 1}`}
-      />
+      <SwipeArea count={slides.length} index={current.flat} onIndex={setIndex} header={header}>
+        <SlotCard
+          key={`${group.id}-${current.i}`}
+          slot={current.slot}
+          channel={step.channel}
+          smartRetry={step.smartRetry}
+          testId={`preview-slot-${group.id}-${current.i + 1}`}
+        />
+      </SwipeArea>
     </div>
   );
 }
