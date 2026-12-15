@@ -46,18 +46,18 @@ describe("MessagePreviewSequence", () => {
     expect(within(slot).getByTestId("cat-utility-sent")).toHaveTextContent("18,420");
     expect(within(slot).getByTestId("cat-marketing-sent")).toHaveTextContent("14");
     expect(within(slot).getByTestId("cat-total-sent")).toHaveTextContent("18,434");
-    // collapsed: only what smart retry re-sent (1,060 + 340) and delivered (712 + 190)
-    expect(within(slot).getByTestId("retry-total-retry-rounds")).toHaveTextContent("2");
-    expect(within(slot).getByTestId("retry-total-retried")).toHaveTextContent("1,400");
+    // only what smart retry re-sent (1,060 + 340) and delivered (712 + 190); no attempt count, no split
+    expect(within(slot).getByTestId("retry-total-re-attempted")).toHaveTextContent("1,400");
     expect(within(slot).getByTestId("retry-total-delivered")).toHaveTextContent("902");
     expect(within(slot).getByTestId("retry-total-delivered")).toHaveTextContent("64.4%");
-    expect(within(slot).getByTestId("retry-total-still-failed")).toHaveTextContent("498");
+    // uplift vs first attempt: 902 / 15,320 extra deliveries; rate 15,320 → 16,222 of 18,434 sent
+    expect(within(slot).getByTestId("retry-uplift-value")).toHaveTextContent("+5.9%");
+    expect(within(slot).getByTestId("retry-uplift-rate")).toHaveTextContent("Delivery rate 83.1% → 88.0%");
+    expect(within(slot).getByTestId("retry-total-read")).toBeInTheDocument();
+    expect(within(slot).getByTestId("retry-total-clicked")).toBeInTheDocument();
+    expect(within(slot).queryByTestId("retry-summary-toggle")).not.toBeInTheDocument();
     expect(within(slot).queryByTestId("retry-breakdown")).not.toBeInTheDocument();
-    fireEvent.click(within(slot).getByTestId("retry-summary-toggle"));
-    expect(within(slot).getByTestId("retry-row-First attempt")).toHaveTextContent("(before retry)17,034");
-    expect(within(slot).getByTestId("retry-row-Smart retry 1")).toBeInTheDocument();
-    fireEvent.click(within(slot).getByTestId("retry-summary-toggle"));
-    expect(within(slot).queryByTestId("retry-breakdown")).not.toBeInTheDocument();
+    expect(within(slot).queryByText(/retry rounds|still failed|smart retry 1/i)).not.toBeInTheDocument();
   });
 
   test("category change: Fallback 1 is Utility-only and Paused; Fallback 2 never ran", () => {
@@ -82,11 +82,8 @@ describe("MessagePreviewSequence", () => {
     const slot = screen.getByTestId("preview-slot-templatePaused-2");
     expect(within(slot).getByTestId("slot-status")).toHaveTextContent("Active");
     expect(within(slot).getByTestId("slot-first-sent")).toHaveTextContent("12:40 PM");
-    expect(within(slot).getByTestId("retry-total-retried")).toHaveTextContent("330");
+    expect(within(slot).getByTestId("retry-total-re-attempted")).toHaveTextContent("330");
     expect(within(slot).getByTestId("retry-total-delivered")).toHaveTextContent("231");
-    expect(within(slot).getByTestId("retry-total-still-failed")).toHaveTextContent("99");
-    fireEvent.click(within(slot).getByTestId("retry-summary-toggle"));
-    expect(within(slot).getByTestId("retry-row-Smart retry 2")).toHaveTextContent("Smart retry 2804128539");
   });
 
   test("follow-up tabs show their condition; SMS has no read count and no smart retry", () => {
@@ -131,7 +128,7 @@ describe("BF sale broadcast", () => {
     expect(within(slot).getByTestId("slot-max-price-note")).toHaveTextContent("average of ₹0.82");
     expect(within(slot).getByTestId("slot-preview-image")).toBeInTheDocument();
     expect(within(slot).getByTestId("cat-marketing-sent")).toHaveTextContent("52,400");
-    expect(within(slot).getByTestId("retry-total-retried")).toHaveTextContent("3,500");
+    expect(within(slot).getByTestId("retry-total-re-attempted")).toHaveTextContent("3,500");
     expect(within(slot).getByTestId("retry-total-delivered")).toHaveTextContent("1,816");
     const primaryBody = within(slot).getByTestId("slot-preview").textContent;
 
@@ -199,7 +196,7 @@ describe("ofd low-balance broadcast", () => {
 
     fireEvent.click(screen.getByTestId("preview-step-followup-1"));
     expect(screen.getByTestId("slot-stopped")).toHaveTextContent("1,208 messages not sent");
-    expect(screen.getByTestId("retry-total-retry-rounds")).toHaveTextContent("1");
+    expect(screen.getByTestId("slot-retry-table")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("preview-step-followup-2"));
     expect(screen.getByTestId("slot-stopped")).toHaveTextContent("Didn't start at 04:05 PM");

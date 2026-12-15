@@ -8,7 +8,7 @@ import { renderWhatsAppCardPreview } from "@/components/flows/builder/nodes/What
 import { MaxPriceSummary, MaxPricePill } from "@/components/templates/whatsapp/MiniTemplatePreview";
 import { EstimatedResults } from "@/components/templates/whatsapp/MaxPriceSection";
 import { formatINR } from "@/components/templates/whatsapp/templateUtils";
-import { buildPreviewSlides, PreviewCarousel, SlidePreview } from "./FallbackLevels";
+import { buildPreviewSlides, PreviewCarousel, SwipeArea, FallbackSlideView, FallbackTemplatePicker } from "./FallbackLevels";
 
 const PRICING_LABEL = "Broadcast";
 
@@ -33,6 +33,7 @@ export default function CampaignContentPanel({ step }) {
   const picker = useBroadcastBuilderStore((s) => s.templatePicker);
   const setPicker = useBroadcastBuilderStore((s) => s.setTemplatePicker);
   const [slideIndex, setSlideIndex] = useState(0);
+  const [fallbackPicker, setFallbackPicker] = useState(null); // { trigger, index, mode }
 
   if (!step) {
     return <div className="w-[340px] shrink-0 bg-white p-4" data-testid="campaign-content-panel" />;
@@ -72,14 +73,18 @@ export default function CampaignContentPanel({ step }) {
     <div className="w-[340px] shrink-0 bg-white p-4 overflow-y-auto" data-testid="campaign-content-panel">
       <h3 className="text-[13px] font-semibold text-text-primary mb-3">Template preview</h3>
 
-      {template && <PreviewCarousel slides={slides} index={Math.min(slideIndex, slides.length - 1)} onIndex={setSlideIndex} />}
-
-      {template && slide ? (
+      {template && (
+      <SwipeArea
+        count={slides.length}
+        index={Math.min(slideIndex, slides.length - 1)}
+        onIndex={setSlideIndex}
+        header={<PreviewCarousel slides={slides} index={Math.min(slideIndex, slides.length - 1)} onIndex={setSlideIndex} />}
+      >
+      {slide ? (
         <div data-testid="fallback-preview-mode">
-          <div className="mb-3 truncate text-[12px] font-semibold text-text-primary" title={slide.template.name}>{slide.template.name}</div>
-          <SlidePreview slide={slide} />
+          <FallbackSlideView slide={slide} cc={cc} patch={(p) => updateStepChannelConfig(step.id, p)} onOpenPicker={setFallbackPicker} />
         </div>
-      ) : template ? (
+      ) : (
         <div data-testid="template-preview-mode">
           <div className="flex items-center gap-2 mb-3">
             <span className="flex-1 min-w-0 text-[12px] font-semibold text-text-primary truncate" title={template.name}>{template.name}</span>
@@ -107,7 +112,10 @@ export default function CampaignContentPanel({ step }) {
           </div>
           <MaxPriceEstimate maxPrice={template.maxPrice} multiplier={cc.bidMultiplier} />
         </div>
-      ) : (
+      )}
+      </SwipeArea>
+      )}
+      {!template && (
         <div
           data-testid="template-preview-empty"
           className="flex flex-col items-center justify-center text-center rounded-lg border-[1.5px] border-dashed border-border bg-slate-50 px-4 py-10"
@@ -124,6 +132,16 @@ export default function CampaignContentPanel({ step }) {
             Select template
           </button>
         </div>
+      )}
+
+      {fallbackPicker && (
+        <FallbackTemplatePicker
+          cc={cc}
+          patch={(p) => updateStepChannelConfig(step.id, p)}
+          picker={fallbackPicker}
+          onClose={() => setFallbackPicker(null)}
+          pricingLabel={PRICING_LABEL}
+        />
       )}
 
       {picker && (

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { MessageCircle, MessageSquare, Clock, RotateCw, Info, ExternalLink, Reply, Copy, ChevronLeft, ChevronRight, ChevronDown, Tag, CopyPlus, Wallet } from "lucide-react";
+import { MessageCircle, MessageSquare, Clock, RotateCw, Info, ExternalLink, Reply, Copy, ChevronLeft, ChevronRight, Tag, CopyPlus, Wallet } from "lucide-react";
 import { CATEGORY_META } from "./data";
 
 // Structured "Message preview" for broadcasts that carry a send sequence (see data.js → sequence):
@@ -134,63 +134,46 @@ function CategoryTable({ byCategory }) {
 // Smart-retry split: the summary counts only the retry attempts (what smart retry re-sent and recovered);
 // expand for every attempt, with the first attempt shown as context.
 function RetryTable({ attempts }) {
-  const [open, setOpen] = useState(false);
+  // Only what smart retry re-sent (the first attempt is excluded); no per-attempt split.
   const retries = attempts.slice(1);
-  const retried = retries.reduce((t, a) => t + a.sent, 0);
-  const recovered = retries.reduce((t, a) => t + a.delivered, 0);
+  const sum = (k) => retries.reduce((t, a) => t + (a[k] || 0), 0);
+  const reattempted = sum("sent");
+  const delivered = sum("delivered");
+  const hasRead = retries.some((a) => a.read != null);
+  const read = sum("read");
+  const clicked = sum("clicked");
   const stats = [
-    ["Retry rounds", retries.length, ""],
-    ["Retried", num(retried), "msgs"],
-    ["Delivered", num(recovered), pct(recovered, retried), "text-emerald-700"],
-    ["Still failed", num(retried - recovered), "", "text-rose-600"],
+    ["Re-attempted", num(reattempted), "", "text-slate-900"],
+    ["Delivered", num(delivered), pct(delivered, reattempted), "text-emerald-700"],
+    ["Read", hasRead ? num(read) : "—", hasRead ? pct(read, delivered) : "", "text-slate-900"],
+    ["Clicked", num(clicked), pct(clicked, delivered), "text-slate-900"],
   ];
+  // Uplift vs. the first attempt alone: extra deliveries, and the delivery rate before → after retry.
+  const first = attempts[0] || { sent: 0, delivered: 0 };
+  const totalSent = first.sent + reattempted;
+  const uplift = first.delivered ? (delivered / first.delivered) * 100 : null;
   return (
     <div className="overflow-hidden rounded-lg border border-slate-200" data-testid="slot-retry-table">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        data-testid="retry-summary-toggle"
-        className="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-slate-50"
-      >
-        <div className="grid flex-1 grid-cols-4 gap-2">
-          {stats.map(([label, value, sub, cls = "text-slate-900"]) => (
-            <div key={label} data-testid={`retry-total-${label.toLowerCase().replace(/ /g, "-")}`}>
-              <div className="text-[10px] uppercase tracking-wide text-slate-400">{label}</div>
-              <div className={`text-[13px] font-semibold tabular-nums ${cls}`}>
-                {value}
-                {sub && <span className="ml-1 text-[10px] font-normal text-slate-400">{sub}</span>}
-              </div>
-            </div>
-          ))}
+      {uplift != null && delivered > 0 && (
+        <div className="truncate border-b border-emerald-100 bg-emerald-50 px-3 py-1.5 text-[11.5px] text-emerald-800" data-testid="retry-uplift">
+          <span className="font-semibold tabular-nums" data-testid="retry-uplift-value">+{uplift.toFixed(1)}%</span> more delivered
+          <span className="mx-1.5 text-emerald-300">·</span>
+          <span className="tabular-nums" data-testid="retry-uplift-rate">
+            Delivery rate {pct(first.delivered, totalSent)} → {pct(first.delivered + delivered, totalSent)}
+          </span>
         </div>
-        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
-      {open && (
-        <table className="w-full border-t border-slate-100 bg-slate-50/60 text-[11.5px]" data-testid="retry-breakdown">
-          <thead>
-            <tr className="text-[10px] uppercase tracking-wide text-slate-400">
-              <th className="px-3 pb-1 pt-2 text-left font-medium">Attempt</th>
-              {["Sent", "Delivered", "Read", "Clicked", "Failed"].map((h) => <th key={h} className="pb-1 pt-2 pr-3 text-right font-medium">{h}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {attempts.map((a, i) => (
-              <tr key={a.label} className={`border-t border-slate-100 ${i === 0 ? "text-slate-400" : ""}`} data-testid={`retry-row-${a.label}`}>
-                <td className={`px-3 py-1.5 ${i === 0 ? "" : "text-slate-700"}`}>
-                  {a.label}
-                  {i === 0 && <span className="ml-1 text-[10px]">(before retry)</span>}
-                </td>
-                <td className="py-1.5 pr-3 text-right tabular-nums">{num(a.sent)}</td>
-                <td className="py-1.5 pr-3 text-right tabular-nums">{num(a.delivered)}</td>
-                <td className="py-1.5 pr-3 text-right tabular-nums">{num(a.read)}</td>
-                <td className="py-1.5 pr-3 text-right tabular-nums">{num(a.clicked)}</td>
-                <td className="py-1.5 pr-3 text-right tabular-nums text-rose-600">{num(a.sent - a.delivered)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       )}
+      <div className="grid grid-cols-4 gap-2 px-3 py-2.5">
+        {stats.map(([label, value, sub, cls]) => (
+          <div key={label} data-testid={`retry-total-${label.toLowerCase()}`}>
+            <div className="text-[10px] uppercase tracking-wide text-slate-400">{label}</div>
+            <div className={`text-[13px] font-semibold tabular-nums ${cls}`}>
+              {value}
+              {sub && <span className="ml-1 text-[10px] font-normal text-slate-400">{sub}</span>}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -247,7 +230,7 @@ function SlotCard({ slot, channel, smartRetry, testId }) {
               Max price ₹{slot.maxPrice.toFixed(2)} per message. Meta charged an average of ₹{Object.values(slot.byCategory)[0].rate.toFixed(2)}, only for delivered messages.
             </p>
           )}
-          <SubHead>{smartRetry ? "Smart retry split" : "Delivery attempts"}</SubHead>
+          <SubHead>{smartRetry ? "Smart retry" : "Delivery attempts"}</SubHead>
           {smartRetry ? <RetryTable attempts={slot.attempts} /> : <p className="text-[11.5px] text-slate-500">Smart retry is off for this step: each message was attempted once.</p>}
         </>
       ) : (

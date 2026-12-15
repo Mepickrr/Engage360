@@ -118,13 +118,22 @@ describe("WhatsAppBroadcastDetails", () => {
     expect(screen.getByTestId("fallback-templatePaused-level-mode-duplicate")).toBeChecked();
     expect(screen.getByTestId("fallback-templatePaused-levels")).toHaveTextContent('We copy the paused template, add "Reply STOP to opt out"');
     expect(screen.queryByTestId("fallback-templatePaused-level-select-template")).not.toBeInTheDocument();
+    // Auto duplicate as Fallback 1 is the only pausing fallback
+    expect(screen.getByTestId("fallback-templatePaused-add")).toBeDisabled();
+    expect(screen.getByTestId("fallback-templatePaused-count")).toHaveTextContent("1/1");
+    expect(screen.getByTestId("fallback-templatePaused-duplicate-only")).toBeInTheDocument();
 
+    // Switching Fallback 1 to Select template unlocks more levels
+    fireEvent.click(screen.getByTestId("fallback-templatePaused-level-mode-select"));
+    r();
+    expect(screen.getByTestId("fallback-templatePaused-add")).not.toBeDisabled();
+    expect(screen.getByTestId("fallback-templatePaused-count")).toHaveTextContent("1/4");
     fireEvent.click(screen.getByTestId("fallback-templatePaused-add"));
     r();
     expect(screen.getByTestId("fallback-templatePaused-level-mode-duplicate")).toBeChecked();
     fireEvent.click(screen.getByTestId("fallback-templatePaused-level-mode-select"));
     r();
-    expect(getStep().channel_config.fallbacks.templatePaused.levels.map((l) => l.mode)).toEqual(["duplicate", "select"]);
+    expect(getStep().channel_config.fallbacks.templatePaused.levels.map((l) => l.mode)).toEqual(["select", "select"]);
     expect(screen.getByTestId("fallback-templatePaused-level-select-template")).toBeInTheDocument();
 
     // Category change: no auto-duplicate option, straight to Select template
@@ -139,6 +148,14 @@ describe("WhatsAppBroadcastDetails", () => {
     fireEvent.change(screen.getAllByLabelText("Fallback 2 channel")[0], { target: { value: "sms" } });
     r();
     expect(screen.queryByTestId("fallback-templatePaused-level-mode-duplicate")).not.toBeInTheDocument();
+
+    // Choosing auto duplicate on Fallback 1 again drops the later pausing fallbacks
+    fireEvent.click(screen.getByTestId("fallback-templatePaused-tab-1"));
+    fireEvent.click(screen.getByTestId("fallback-templatePaused-level-mode-duplicate"));
+    r();
+    expect(getStep().channel_config.fallbacks.templatePaused.levels).toHaveLength(1);
+    expect(screen.queryByTestId("fallback-templatePaused-tab-2")).not.toBeInTheDocument();
+    expect(screen.getByTestId("fallback-templatePaused-add")).toBeDisabled();
   });
 
   it("'Fallback on template category change' only shows for a Utility primary template", () => {

@@ -1,5 +1,5 @@
-import React, { useRef, useState } from "react";
-import { Plus, X, ChevronLeft, ChevronRight } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Plus, X, ChevronLeft, ChevronRight, MessageSquareDashed } from "lucide-react";
 import { WABA_NUMBERS } from "@/components/flows/builder/nodes/WhatsAppNode/data/mockTemplates";
 import { SMS_SENDER_IDS, MOCK_SMS_TEMPLATES } from "@/components/flows/builder/nodes/SMSNode/data/mockData";
 import { RCS_NUMBERS, MOCK_RCS_TEMPLATES } from "@/components/flows/builder/nodes/RCSNode/data/mockData";
@@ -185,6 +185,10 @@ function LevelTabs({ triggerKey, trigger, levels, defaultMode, onChange, onOpenP
   const add = () => { onChange([...levels, newLevel(defaultMode)]); setActive(levels.length); };
   const remove = (i) => { onChange(levels.filter((_, j) => j !== i)); setActive(Math.max(0, i <= idx ? idx - 1 : idx)); };
   const tid = `fallback-${triggerKey}`;
+  // An auto duplicate as Fallback 1 is the only fallback for template pausing: no more levels after it.
+  const isDuplicate = (l) => triggerKey === "templatePaused" && l?.channel === "whatsapp" && levelMode(l, trigger, triggerKey) === "duplicate";
+  const duplicateOnly = isDuplicate(levels[0]);
+  const maxLevels = duplicateOnly ? 1 : MAX_FALLBACK_LEVELS;
 
   return (
     <div className="mt-3 rounded-md border border-border bg-slate-50" data-testid={`${tid}-levels`}>
@@ -213,15 +217,20 @@ function LevelTabs({ triggerKey, trigger, levels, defaultMode, onChange, onOpenP
           type="button"
           data-testid={`${tid}-add`}
           onClick={add}
-          disabled={levels.length >= MAX_FALLBACK_LEVELS}
-          title={levels.length >= MAX_FALLBACK_LEVELS ? `Up to ${MAX_FALLBACK_LEVELS} fallbacks` : "Add fallback"}
+          disabled={levels.length >= maxLevels}
+          title={duplicateOnly ? "Auto duplicate is the only fallback. Choose \"Select template\" to add more." : levels.length >= MAX_FALLBACK_LEVELS ? `Up to ${MAX_FALLBACK_LEVELS} fallbacks` : "Add fallback"}
           aria-label="Add fallback"
           className="ml-1 rounded p-1 text-text-secondary hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Plus size={14} />
         </button>
-        <span className="ml-auto text-[11px] text-text-muted">{levels.length}/{MAX_FALLBACK_LEVELS}</span>
+        <span className="ml-auto text-[11px] text-text-muted" data-testid={`${tid}-count`}>{levels.length}/{maxLevels}</span>
       </div>
+      {duplicateOnly && (
+        <p className="border-b border-border px-3 py-1.5 text-[11px] text-text-muted" data-testid={`${tid}-duplicate-only`}>
+          Auto duplicate is the only fallback here. To add more, choose "Select template".
+        </p>
+      )}
       <LevelEditor
         key={levels[idx].id}
         level={levels[idx]}
@@ -229,7 +238,7 @@ function LevelTabs({ triggerKey, trigger, levels, defaultMode, onChange, onOpenP
         triggerKey={triggerKey}
         index={idx}
         testId={`${tid}-level`}
-        onChange={(next) => onChange(levels.map((l, j) => (j === idx ? next : l)))}
+        onChange={(next) => (idx === 0 && isDuplicate(next) ? onChange([next]) : onChange(levels.map((l, j) => (j === idx ? next : l))))}
         onOpenPicker={(mode) => onOpenPicker(idx, mode)}
       />
     </div>
@@ -237,6 +246,117 @@ function LevelTabs({ triggerKey, trigger, levels, defaultMode, onChange, onOpenP
 }
 
 const DEFAULT_MODE = { categoryChange: "select", templatePaused: "duplicate" };
+
+// Patch one fallback level of one trigger.
+export const patchLevel = (cc, patch, trigger, index, p) => {
+  const fallbacks = cc.fallbacks || {};
+  const levels = (fallbacks[trigger]?.levels || []).map((l, i) => (i === index ? { ...l, ...p } : l));
+  patch({ fallbacks: { ...fallbacks, [trigger]: { ...fallbacks[trigger], levels } } });
+};
+
+// Template gallery → setup modal for one fallback level. picker = { trigger, index, mode: "browse" | "setup" }.
+export function FallbackTemplatePicker({ cc, patch, picker, onClose, pricingLabel = "Broadcast" }) {
+  const level = cc.fallbacks?.[picker.trigger]?.levels?.[picker.index];
+  const save = (tpl) => {
+    const { variableMap, personalization, bidMultiplier, ...templateFields } = tpl;
+    patchLevel(cc, patch, picker.trigger, picker.index, {
+      mode: "select",
+      template: templateFields,
+      variableMap: variableMap || {},
+      personalization: personalization || null,
+      bidMultiplier: templateFields.maxPrice ? bidMultiplier : undefined,
+    });
+    onClose();
+  };
+  const savedTemplate = level?.template ? { ...level.template, variableMap: level.variableMap || {} } : null;
+  return (
+    <UnifiedTemplateModal
+      open
+      styleId="standard"
+      styleLabel="Template"
+      initialTemplate={null}
+      onSave={save}
+      onClose={onClose}
+      renderCardPreview={renderWhatsAppCardPreview}
+      renderSetup={(props) => (
+        <TemplateSetupView
+          {...props}
+          pricingLabel={pricingLabel}
+          saved={picker.mode === "setup" ? { ...(level?.personalization || {}), bidMultiplier: level?.bidMultiplier } : null}
+        />
+      )}
+      initialSetupTemplate={picker.mode === "setup" ? savedTemplate : null}
+    />
+  );
+}
+
+const previewLink = "text-[11px] font-semibold text-primary hover:underline";
+
+// Preview-panel view of one fallback slide: name + Edit / Change (same as the primary), or a placeholder to pick one.
+export function FallbackSlideView({ slide, cc, patch, onOpenPicker }) {
+  const open = (mode) => onOpenPicker({ trigger: slide.trigger, index: slide.index, mode });
+  const isWA = slide.channel === "whatsapp";
+  const setText = (id) => patchLevel(cc, patch, slide.trigger, slide.index, { template: TEXT_TEMPLATES[slide.channel].find((t) => t.id === id) || null });
+  const textSelect = (testId, placeholder) => (
+    <select
+      aria-label={`Fallback ${slide.level} template`}
+      data-testid={testId}
+      value={slide.template?.id || ""}
+      onChange={(e) => setText(e.target.value)}
+      onMouseDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      className="max-w-[140px] rounded border border-border bg-white px-1.5 py-0.5 text-[11px]"
+    >
+      <option value="" disabled>{placeholder}</option>
+      {TEXT_TEMPLATES[slide.channel].map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+    </select>
+  );
+
+  if (slide.empty) {
+    return (
+      <div
+        data-testid="fallback-slide-empty"
+        className="flex flex-col items-center justify-center rounded-lg border-[1.5px] border-dashed border-border bg-slate-50 px-4 py-10 text-center"
+      >
+        <MessageSquareDashed className="mb-2 h-8 w-8 text-text-muted" />
+        <div className="text-[13px] font-semibold text-text-primary">No template selected</div>
+        <p className="mb-4 mt-1 text-[11.5px] text-text-muted">
+          Pick a template for Fallback {slide.level}. Its preview will show here.
+        </p>
+        {isWA ? (
+          <button type="button" data-testid="fallback-slide-select" onClick={() => open("browse")} className="rounded-md bg-primary px-4 py-2 text-[12px] font-medium text-white">
+            Select template
+          </button>
+        ) : (
+          textSelect("fallback-slide-text-select", `Select ${slide.channel.toUpperCase()} template`)
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="mb-3 flex items-center gap-2" data-testid="fallback-slide-header">
+        <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-text-primary" title={slide.template.name}>
+          {slide.auto ? `Copy of ${slide.template.name}` : slide.template.name}
+        </span>
+        {isWA && !slide.auto && (
+          <button type="button" data-testid="fallback-slide-edit" onClick={() => open("setup")} className="text-[11px] font-medium text-text-secondary">
+            Edit
+          </button>
+        )}
+        {isWA ? (
+          <button type="button" data-testid="fallback-slide-change" onClick={() => open("browse")} className={previewLink}>
+            {slide.auto ? "Use another template" : "Change"}
+          </button>
+        ) : (
+          textSelect("fallback-slide-text-change", "Change")
+        )}
+      </div>
+      <SlidePreview slide={slide} />
+    </>
+  );
+}
 
 export default function FallbackLevels({ cc, patch, pricingLabel = "Broadcast" }) {
   const fallbacks = cc.fallbacks || {};
@@ -247,17 +367,6 @@ export default function FallbackLevels({ cc, patch, pricingLabel = "Broadcast" }
     const cur = fallbacks[key] || {};
     setTrigger(key, { enabled, levels: cur.levels?.length ? cur.levels : [newLevel(DEFAULT_MODE[key])] });
   };
-
-  const pickerLevel = picker && fallbacks[picker.trigger]?.levels?.[picker.index];
-  const saveTemplate = (tpl) => {
-    const { variableMap, personalization, bidMultiplier, ...templateFields } = tpl;
-    const levels = fallbacks[picker.trigger].levels.map((l, i) => (i === picker.index
-      ? { ...l, template: templateFields, variableMap: variableMap || {}, personalization: personalization || null, bidMultiplier: templateFields.maxPrice ? bidMultiplier : undefined }
-      : l));
-    setTrigger(picker.trigger, { levels });
-    setPicker(null);
-  };
-  const savedTemplate = pickerLevel?.template ? { ...pickerLevel.template, variableMap: pickerLevel.variableMap || {} } : null;
 
   const cat = fallbacks.categoryChange || {};
   const paused = fallbacks.templatePaused || {};
@@ -299,25 +408,7 @@ export default function FallbackLevels({ cc, patch, pricingLabel = "Broadcast" }
         )}
       </div>
 
-      {picker && (
-        <UnifiedTemplateModal
-          open
-          styleId="standard"
-          styleLabel="Template"
-          initialTemplate={null}
-          onSave={saveTemplate}
-          onClose={() => setPicker(null)}
-          renderCardPreview={renderWhatsAppCardPreview}
-          renderSetup={(props) => (
-            <TemplateSetupView
-              {...props}
-              pricingLabel={pricingLabel}
-              saved={picker.mode === "setup" ? { ...(pickerLevel?.personalization || {}), bidMultiplier: pickerLevel?.bidMultiplier } : null}
-            />
-          )}
-          initialSetupTemplate={picker.mode === "setup" ? savedTemplate : null}
-        />
-      )}
+      {picker && <FallbackTemplatePicker cc={cc} patch={patch} picker={picker} onClose={() => setPicker(null)} pricingLabel={pricingLabel} />}
     </div>
   );
 }
@@ -333,12 +424,16 @@ export function buildPreviewSlides(cc) {
     if (key === "categoryChange" && !isUtilityTemplate(cc.template)) return;
     (t.levels || []).forEach((l, i) => {
       const label = `${TRIGGERS[key].short} · Fallback ${i + 1}`;
+      const base = { key: `${key}-${l.id}`, group: key, trigger: key, index: i, level: i + 1, channel: l.channel };
       if (l.channel === "whatsapp" && levelMode(l, t, key) === "duplicate") {
         if (!cc.template) return;
         const footer = [cc.template.footer, OPT_OUT_LINE].filter(Boolean).join(" · ");
-        slides.push({ key: `${key}-${l.id}`, group: key, level: i + 1, auto: true, label: `${label} · Auto duplicate`, channel: "whatsapp", template: { ...cc.template, footer }, variableMap: cc.variableMap || {} });
+        slides.push({ ...base, auto: true, label: `${label} · Auto duplicate`, template: { ...cc.template, footer }, variableMap: cc.variableMap || {} });
       } else if (l.template) {
-        slides.push({ key: `${key}-${l.id}`, group: key, level: i + 1, label, channel: l.channel, template: l.template, variableMap: l.variableMap || {} });
+        slides.push({ ...base, label, template: l.template, variableMap: l.variableMap || {} });
+      } else {
+        // No template yet: a placeholder slide so the gap is visible and fixable from the preview.
+        slides.push({ ...base, empty: true, label, template: null, variableMap: {} });
       }
     });
   });
@@ -360,12 +455,95 @@ export function SlidePreview({ slide }) {
     : <TextBubble template={slide.template} channel={slide.channel} />;
 }
 
+const SWIPE_THRESHOLD = 40;
+
+// Makes the whole preview (header + template) swipeable through every slide in order, crossing types:
+// touch drag, mouse drag, trackpad two-finger swipe and ← → keys. The template follows the finger while dragging.
+export function SwipeArea({ count, index, onIndex, header, children }) {
+  const start = useRef(null);
+  const moved = useRef(false);
+  const wheel = useRef({ dx: 0, lock: 0 });
+  const [dx, setDx] = useState(0);
+  const go = (d) => {
+    const next = index + d;
+    if (next >= 0 && next < count) onIndex(next);
+  };
+  const begin = (x) => { start.current = x; moved.current = false; };
+  const move = (x) => {
+    if (start.current == null) return;
+    const d = x - start.current;
+    if (Math.abs(d) > 5) moved.current = true;
+    const atEdge = (d > 0 && index === 0) || (d < 0 && index === count - 1);
+    setDx(atEdge ? d * 0.25 : d);
+  };
+  const end = (x) => {
+    if (start.current == null) return;
+    const d = x - start.current;
+    start.current = null;
+    setDx(0);
+    if (Math.abs(d) > SWIPE_THRESHOLD) go(d < 0 ? 1 : -1);
+  };
+
+  // Mouse drag keeps tracking outside the panel until release.
+  useEffect(() => {
+    const onMove = (e) => move(e.clientX);
+    const onUp = (e) => end(e.clientX);
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  });
+
+  if (count < 2) return <>{header}{children}</>;
+  return (
+    <div
+      data-testid="preview-swipe-area"
+      tabIndex={0}
+      aria-roledescription="carousel"
+      aria-label="Template previews. Swipe or use arrow keys to browse."
+      className={`outline-none ${start.current != null ? "cursor-grabbing select-none" : "cursor-grab"}`}
+      onTouchStart={(e) => begin(e.touches[0].clientX)}
+      onTouchMove={(e) => move(e.touches[0].clientX)}
+      onTouchEnd={(e) => end(e.changedTouches[0].clientX)}
+      onMouseDown={(e) => { if (e.button === 0) begin(e.clientX); }}
+      onClickCapture={(e) => { if (moved.current) { e.preventDefault(); e.stopPropagation(); moved.current = false; } }}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowRight") { e.preventDefault(); go(1); }
+        if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
+      }}
+      onWheel={(e) => {
+        if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+        const w = wheel.current;
+        const now = Date.now();
+        if (now < w.lock) return;
+        w.dx += e.deltaX;
+        if (Math.abs(w.dx) > SWIPE_THRESHOLD) {
+          go(w.dx > 0 ? 1 : -1);
+          w.dx = 0;
+          w.lock = now + 450;
+        }
+      }}
+    >
+      {header}
+      <div className="overflow-hidden">
+        <div
+          data-testid="preview-swipe-track"
+          style={{ transform: `translateX(${dx}px)`, transition: dx ? "none" : "transform 200ms ease-out" }}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const GROUP_LABEL = { primary: "Primary", categoryChange: "Category change", templatePaused: "Template paused" };
 
 // Two-level navigation: type tabs (Primary / Category change / Template paused) reach any type in one click;
 // inside a fallback type, a stepper walks its fallbacks in order (‹ ›, numbered chips or swipe).
 export function PreviewCarousel({ slides, index, onIndex }) {
-  const touchX = useRef(null);
   if (slides.length < 2) return null;
   const current = slides[index] || slides[0];
   const groups = ["primary", "categoryChange", "templatePaused"]
@@ -403,13 +581,6 @@ export function PreviewCarousel({ slides, index, onIndex }) {
         <div
           className="mt-2 flex items-center gap-2"
           data-testid="preview-stepper"
-          onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }}
-          onTouchEnd={(e) => {
-            if (touchX.current == null) return;
-            const dx = e.changedTouches[0].clientX - touchX.current;
-            if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
-            touchX.current = null;
-          }}
         >
           <button type="button" aria-label="Previous fallback" data-testid="preview-prev" disabled={pos <= 0} onClick={() => step(-1)} className="rounded p-0.5 text-text-secondary hover:bg-slate-100 disabled:opacity-30"><ChevronLeft size={16} /></button>
           <div className="flex flex-1 items-center justify-center gap-1">
@@ -425,6 +596,7 @@ export function PreviewCarousel({ slides, index, onIndex }) {
                   className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold ${sl.i === index ? "bg-primary text-white" : "bg-slate-100 text-text-secondary hover:bg-slate-200"}`}
                 >
                   {sl.level}
+                  {sl.empty && <span className="ml-0.5 h-1.5 w-1.5 rounded-full bg-amber-500" aria-label="No template selected" />}
                 </button>
               </React.Fragment>
             ))}
@@ -434,7 +606,7 @@ export function PreviewCarousel({ slides, index, onIndex }) {
       )}
       {current.group !== "primary" && (
         <div className="mt-1 text-center text-[11px] text-text-muted" data-testid="preview-slide-label">
-          Fallback {current.level}{current.auto ? " · Auto duplicate" : ""} · {pos + 1} of {inGroup.length}
+          Fallback {current.level}{current.auto ? " · Auto duplicate" : ""}{current.empty ? " · No template" : ""} · {pos + 1} of {inGroup.length}
         </div>
       )}
     </div>
