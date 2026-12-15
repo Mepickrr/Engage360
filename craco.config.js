@@ -2,6 +2,24 @@
 const path = require("path");
 require("dotenv").config();
 
+// ── App version badge (sidebar) ──
+// Version comes from package.json "version"; commit info from git when the dev server starts / the build runs.
+// AI assistants: never change or bump the version. Only the repo owner bumps it.
+const { execSync } = require("child_process");
+const git = (args) => {
+  try {
+    return execSync(`git ${args}`, { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+  } catch (e) {
+    return "";
+  }
+};
+process.env.REACT_APP_VERSION = require("./package.json").version;
+process.env.REACT_APP_COMMIT = git("rev-parse --short HEAD");
+process.env.REACT_APP_COMMIT_DATE = git("log -1 --format=%cI");
+process.env.REACT_APP_COMMIT_SUBJECT = git("log -1 --format=%s");
+process.env.REACT_APP_COMMIT_DIRTY = git("status --porcelain") ? "true" : "";
+process.env.REACT_APP_BUILD_TIME = new Date().toISOString();
+
 // Check if we're in development/preview mode (not production build)
 // Craco sets NODE_ENV=development for start, NODE_ENV=production for build
 const isDevServer = process.env.NODE_ENV !== "production";

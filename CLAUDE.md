@@ -32,3 +32,9 @@ Editing either of these in place changes both `engage/` and `engage2/` — there
 ## Broadcast builder (`broadcasts/builder/`) — fork of the campaign builder
 
 "Create broadcast" on `/fastrr/broadcasts` opens `/fastrr/broadcasts/builder/*` (`src/pages/BroadcastBuilderPage.jsx`), a full copy of the campaign builder (`/campaigns/builder/*`, `src/pages/CampaignBuilderPage.jsx`). The fork has its own components (`src/components/broadcasts/builder/`), store (`src/store/broadcastBuilderStore.js`) and storage API (`src/lib/broadcastsApi.js`, localStorage key `bitespeed_broadcasts_v1`). Changes requested for the broadcast creation flow go only in those files; never edit `src/components/campaigns/builder/`, `campaignBuilderStore.js` or `campaignsApi.js` for them, and vice versa. Still shared (not forked): `@/lib/flowMeta` and `@/components/signals/*`.
+
+## App version badge — owner-only
+
+The sidebar shows which build is live (`src/components/layout/VersionBadge.jsx`): the version from `package.json` → `"version"`, plus the git commit, injected by `craco.config.js` when the dev server starts or the build runs. **AI assistants must never change, bump or reset the version** (in `package.json` or anywhere else), and must not remove the badge or its craco env injection. Only the repo owner bumps the version. If a task seems to need a version change, say so and leave it to the owner.
+
+Commits are tagged with the version by `.githooks/prepare-commit-msg` (e.g. `[v0.1.0] dec15`), enabled per clone with `git config core.hooksPath .githooks`. Don't strip or edit that tag, and don't disable the hook.

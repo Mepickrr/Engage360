@@ -1,0 +1,25 @@
+#!/bin/sh
+# Prefixes every commit message with the app version from package.json, e.g. "[v0.1.0] dec15".
+# Enabled per clone with: git config core.hooksPath .githooks
+# AI assistants: never change or bump the version (see CLAUDE.md → App version badge).
+
+MSG_FILE="$1"
+SOURCE="$2"
+
+# Leave merges, squashes and amends/reuses of an existing commit alone.
+case "$SOURCE" in
+  merge|squash|commit) exit 0 ;;
+esac
+
+ROOT="$(git rev-parse --show-toplevel)"
+VERSION="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$ROOT/package.json" | head -n 1)"
+[ -z "$VERSION" ] && exit 0
+
+TAG="[v$VERSION]"
+FIRST_LINE="$(head -n 1 "$MSG_FILE")"
+case "$FIRST_LINE" in
+  "$TAG"*) exit 0 ;;  # already tagged
+esac
+
+TMP="$(mktemp)"
+{ printf '%s %s\n' "$TAG" "$FIRST_LINE"; tail -n +2 "$MSG_FILE"; } > "$TMP" && mv "$TMP" "$MSG_FILE"

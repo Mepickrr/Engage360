@@ -27,6 +27,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import VersionBadge from "./VersionBadge";
 import { cn } from "@/lib/utils";
 
 // Home and AI Agents both land on `/` (the Agent surface IS the home page).
@@ -197,6 +198,7 @@ export const Sidebar = () => {
             Profile
           </TooltipContent>
         </Tooltip>
+        <VersionBadge />
       </TooltipProvider>
     </aside>
   );
