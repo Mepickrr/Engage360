@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Info, ChevronDown, Check } from "lucide-react";
 import {
-  PRICE_COUNTRIES, SUGGESTED_MAX_PRICE, ESTIMATE_WINDOWS, formatINR, estimatePerMessage, isOutsideSuggestedRange,
+  SUGGESTED_MAX_PRICE, ESTIMATE_WINDOWS, formatINR, estimatePerMessage, isOutsideSuggestedRange,
 } from "./templateUtils";
 
 function InfoTip({ text }) {
@@ -15,54 +15,47 @@ function InfoTip({ text }) {
   );
 }
 
-// Left panel: country + maximum price per message (₹).
+// Left panel: maximum price per message (₹). Rates are India rates — the flag
+// next to the box says so; there's no country picker.
 export function MaxPriceInputs({ value, onChange, error }) {
   const outside = isOutsideSuggestedRange(value.amount);
   return (
-    <div className="grid grid-cols-2 gap-4" data-testid="max-price-inputs">
-      <div>
-        <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-          Country with most recipients <InfoTip text="Prices and estimates are based on the country where most of your recipients are." />
-        </div>
-        {/* Fixed to India for now — shown read-only, not selectable. */}
-        <div
+    <div className="max-w-[360px]" data-testid="max-price-inputs">
+      <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+        Maximum price per message <InfoTip text="The most you're willing to pay to deliver one message in India. You're never charged more than this." />
+      </div>
+      <div className={`flex items-stretch overflow-hidden rounded-lg border bg-white focus-within:border-[#6C3AE8] ${error ? "border-red-300" : "border-slate-200"}`}>
+        <span
           data-testid="max-price-country"
-          aria-readonly="true"
-          className="flex w-full items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-[13px] text-slate-700"
+          title="India rate"
+          aria-label="India rate"
+          className="flex shrink-0 items-center gap-1.5 border-r border-slate-200 bg-slate-50 px-2.5 text-[12px] font-medium text-slate-600"
         >
-          <span aria-hidden="true">🇮🇳</span>
-          {PRICE_COUNTRIES.find((c) => c.id === value.country)?.label || "India"}
-        </div>
+          <span aria-hidden="true" className="text-[15px] leading-none">🇮🇳</span> IN
+        </span>
+        <span className="flex items-center pl-3 text-[13px] text-slate-500">₹</span>
+        <input
+          inputMode="decimal"
+          value={value.amount}
+          onChange={(e) => {
+            const v = e.target.value.replace(/[^\d.]/g, "");
+            if (/^\d{0,4}(\.\d{0,2})?$/.test(v)) onChange({ ...value, amount: v });
+          }}
+          onBlur={() => { const n = parseFloat(value.amount); if (n > 0) onChange({ ...value, amount: n.toFixed(2) }); }}
+          placeholder="0.00"
+          aria-label="Maximum price per message (India rate)"
+          data-testid="max-price-amount"
+          className="w-full bg-transparent py-2.5 pl-1.5 pr-3 text-[13px] outline-none"
+        />
       </div>
-      <div>
-        <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-          Maximum price per message <InfoTip text="The most you're willing to pay to deliver one message. You're never charged more than this." />
-        </div>
-        <div className={`flex items-center rounded-lg border bg-white px-3 focus-within:border-[#6C3AE8] ${error ? "border-red-300" : "border-slate-200"}`}>
-          <span className="text-[13px] text-slate-500">₹</span>
-          <input
-            inputMode="decimal"
-            value={value.amount}
-            onChange={(e) => {
-              const v = e.target.value.replace(/[^\d.]/g, "");
-              if (/^\d{0,4}(\.\d{0,2})?$/.test(v)) onChange({ ...value, amount: v });
-            }}
-            onBlur={() => { const n = parseFloat(value.amount); if (n > 0) onChange({ ...value, amount: n.toFixed(2) }); }}
-            placeholder="0.00"
-            aria-label="Maximum price per message"
-            data-testid="max-price-amount"
-            className="w-full bg-transparent py-2.5 pl-1.5 text-[13px] outline-none"
-          />
-        </div>
-        <p className={`mt-1.5 text-[11px] ${error ? "text-red-500" : outside ? "text-amber-600" : "text-slate-400"}`} data-testid="max-price-hint">
-          {error || `Suggested maximum price: ${formatINR(SUGGESTED_MAX_PRICE.min)}–${formatINR(SUGGESTED_MAX_PRICE.max)} per message`}
+      <p className={`mt-1.5 text-[11px] ${error ? "text-red-500" : outside ? "text-amber-600" : "text-slate-400"}`} data-testid="max-price-hint">
+        {error || `Suggested maximum price: ${formatINR(SUGGESTED_MAX_PRICE.min)}–${formatINR(SUGGESTED_MAX_PRICE.max)} per message`}
+      </p>
+      {!error && outside && (
+        <p className="mt-0.5 text-[11px] text-slate-500" data-testid="max-price-outside-note">
+          Outside the suggested range. You can still create this template, but estimates aren&apos;t available.
         </p>
-        {!error && outside && (
-          <p className="mt-0.5 text-[11px] text-slate-500" data-testid="max-price-outside-note">
-            Outside the suggested range. You can still create this template, but estimates aren&apos;t available.
-          </p>
-        )}
-      </div>
+      )}
     </div>
   );
 }

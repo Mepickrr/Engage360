@@ -43,9 +43,9 @@ export const PRICING_OPTIONS = [
   },
   {
     id: "max_price",
-    label: "Max price bidding",
+    label: "Custom Max Price",
     badge: "Higher delivery",
-    desc: "Reach more customers by setting the most you'll pay per message. You're only charged the actual delivery cost, never more than your limit.",
+    desc: "Reach more customers by setting the most you'll pay per message. You're only charged the actual delivery cost, never more than your limit. If not configured, the max price is based on the Meta rate.",
   },
 ];
 
@@ -73,6 +73,30 @@ export const ENGAGE_MARKUP_PER_MESSAGE = 0.5;
 export const formatINR = (n, digits = 2) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 
 // Mocked per-message estimate: higher max price → higher delivery chance, cost capped at max price.
+// Seller's saved default max price (₹ per message, India rate), reused for campaigns
+// and to pre-fill the next template's Custom Max Price.
+export const DEFAULT_MAX_PRICE_KEY = "bitespeed_default_max_price_v1";
+
+export function loadDefaultMaxPrice() {
+  try {
+    const n = parseFloat(window.localStorage.getItem(DEFAULT_MAX_PRICE_KEY));
+    return n > 0 ? n.toFixed(2) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveDefaultMaxPrice(amount) {
+  const n = parseFloat(amount);
+  if (!(n > 0)) return false;
+  try {
+    window.localStorage.setItem(DEFAULT_MAX_PRICE_KEY, n.toFixed(2));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function estimatePerMessage(maxPrice, windowDays) {
   const p = parseFloat(maxPrice);
   if (!p || p <= 0) return null;

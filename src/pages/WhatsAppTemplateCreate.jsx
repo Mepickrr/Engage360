@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { ChevronLeft, Check, Ban, Type, Image as ImageIcon, Film, FileText, Upload, X, Info } from "lucide-react";
+import { ChevronLeft, Check, Ban, Type, Image as ImageIcon, Film, FileText, Upload, X, Info, GalleryHorizontal, IndianRupee } from "lucide-react";
 import { toast } from "sonner";
 import WhatsAppPhonePreview from "@/components/templates/whatsapp/WhatsAppPhonePreview";
 import BodyEditor from "@/components/templates/whatsapp/BodyEditor";
@@ -9,9 +9,12 @@ import ButtonsEditor from "@/components/templates/whatsapp/ButtonsEditor";
 import CarouselEditor from "@/components/templates/whatsapp/CarouselEditor";
 import { MaxPriceInputs, EstimatedResults } from "@/components/templates/whatsapp/MaxPriceSection";
 import {
-  DEFAULT_DRAFT, PURPOSES, CATEGORIES, MESSAGE_TYPES, PRICING_OPTIONS, LANGUAGES, LIMITS,
+  DEFAULT_DRAFT, PURPOSES, CATEGORIES, PRICING_OPTIONS, LANGUAGES, LIMITS,
   allTemplateVars, validateDraft, draftToListTemplate, listTemplateToDraft,
+  loadDefaultMaxPrice, saveDefaultMaxPrice, formatINR,
 } from "@/components/templates/whatsapp/templateUtils";
+
+const MAX_PRICE_OPTION = PRICING_OPTIONS.find((o) => o.id === "max_price");
 
 const HEADER_TYPES = [
   { id: "none", label: "None", icon: Ban },
@@ -52,6 +55,43 @@ function RadioCard({ selected, onClick, label, desc, testId, badge, disabled, di
         <span className="block text-[11.5px] leading-snug text-slate-400">{desc}</span>
       </span>
     </button>
+  );
+}
+
+// Prototype-style card: icon, title + one-line description, switch on the right
+// (same switch as Fallbacks). Extra settings show inside the card while it's on.
+function ToggleCard({ checked, onChange, icon: Icon, label, desc, badge, testId, disabled, disabledHint, children }) {
+  return (
+    <div
+      data-testid={`${testId}-card`}
+      className={`rounded-xl border bg-white px-5 py-4 transition-colors ${checked ? "border-[#6C3AE8]" : "border-slate-200"}`}
+    >
+      <div className="flex items-center justify-between gap-4" title={disabled ? disabledHint : undefined}>
+        <div className={`flex min-w-0 items-start gap-3 ${disabled ? "opacity-50" : ""}`}>
+          {Icon && <Icon size={20} strokeWidth={1.8} className="mt-0.5 shrink-0 text-slate-800" />}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-[14px] font-semibold text-slate-900">
+              {label}
+              {badge && <span className="rounded-full bg-emerald-50 px-1.5 py-px text-[10px] font-semibold text-emerald-700">{badge}</span>}
+            </div>
+            <p className="mt-0.5 text-[12.5px] leading-snug text-slate-600">{desc}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={!!checked}
+          aria-label={label}
+          disabled={disabled}
+          data-testid={testId}
+          onClick={() => onChange(!checked)}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${checked ? "bg-[#6C3AE8]" : "bg-slate-200"}`}
+        >
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? "left-[22px]" : "left-0.5"}`} />
+        </button>
+      </div>
+      {checked && children && <div className="mt-4 border-t border-slate-200 pt-4">{children}</div>}
+    </div>
   );
 }
 
@@ -130,6 +170,7 @@ export default function WhatsAppTemplateCreatePage() {
     return mode === "duplicate" ? { ...d, name: `${d.name}_copy`.slice(0, LIMITS.name) } : d;
   });
   const [submitting, setSubmitting] = useState(false);
+  const [saveAsDefault, setSaveAsDefault] = useState(false);
   const patch = (p) => setDraft((d) => ({ ...d, ...p }));
 
   const vars = useMemo(() => allTemplateVars(draft), [draft]);
@@ -149,6 +190,9 @@ export default function WhatsAppTemplateCreatePage() {
     if (!valid) return;
     setSubmitting(true);
     setTimeout(() => {
+      if (isMaxPrice && saveAsDefault && saveDefaultMaxPrice(draft.maxPrice.amount)) {
+        toast.success(`${formatINR(parseFloat(draft.maxPrice.amount))} saved as your default max price for campaigns`);
+      }
       if (mode === "edit") {
         toast.success(`Changes to “${draft.name}” submitted to Meta for approval`);
         navigate("/templates", { state: { updatedTemplate: draftToListTemplate(draft, { id: source.id, createdAt: source.createdAt, usedInFlows: source.usedInFlows }) } });
@@ -181,6 +225,15 @@ export default function WhatsAppTemplateCreatePage() {
                 ))}
               </div>
             </section>
+
+            <ToggleCard
+              testId="type-carousel"
+              icon={GalleryHorizontal}
+              checked={isCarousel}
+              onChange={(on) => patch({ messageType: on ? "carousel" : "standard", ...(on && !draft.category ? { category: "marketing" } : {}) })}
+              label="Carousel Template"
+              desc="Upgrade to a carousel to showcase multiple creatives in one message."
+            />
 
             <section className="grid grid-cols-2 gap-4">
               <div>
@@ -237,48 +290,41 @@ export default function WhatsAppTemplateCreatePage() {
               )}
             </section>
 
-            <section>
-              <SectionLabel>Message type</SectionLabel>
-              <div className="flex gap-3">
-                {MESSAGE_TYPES.map((m) => (
-                  <RadioCard
-                    key={m.id}
-                    testId={`type-${m.id}`}
-                    selected={draft.messageType === m.id}
-                    onClick={() => patch({ messageType: m.id, ...(m.id === "carousel" && !draft.category ? { category: "marketing" } : {}) })}
-                    label={m.label}
-                    desc={m.desc}
-                  />
-                ))}
-              </div>
-            </section>
-
-            {draft.category && (
+            {isMarketing && (
               <section data-testid="pricing-section">
-                <SectionLabel right={isMarketing ? "Marketing templates" : "Max price bidding is for Marketing templates"}>Pricing</SectionLabel>
-                <div className="flex gap-3">
-                  {PRICING_OPTIONS.map((o) => {
-                    const locked = o.id === "max_price" && !isMarketing;
-                    return (
-                      <RadioCard
-                        key={o.id}
-                        testId={`pricing-${o.id}`}
-                        selected={isMarketing ? draft.pricing === o.id : o.id === "default"}
-                        onClick={() => patch({ pricing: o.id })}
-                        label={o.label}
-                        desc={o.desc}
-                        badge={o.badge}
-                        disabled={locked}
-                        disabledHint="Available for Marketing templates only"
-                      />
-                    );
-                  })}
-                </div>
-                {isMaxPrice && (
-                  <div className="mt-4">
-                    <MaxPriceInputs value={draft.maxPrice} onChange={(maxPrice) => patch({ maxPrice })} error={errors.maxPrice} />
-                  </div>
-                )}
+                <SectionLabel>Pricing</SectionLabel>
+                <ToggleCard
+                  testId="pricing-max_price"
+                  checked={isMaxPrice}
+                  onChange={(on) => {
+                    // Turning it on pre-fills the seller's saved default, if any.
+                    const saved = on && !draft.maxPrice.amount ? loadDefaultMaxPrice() : null;
+                    patch({ pricing: on ? "max_price" : "default", ...(saved ? { maxPrice: { ...draft.maxPrice, amount: saved } } : {}) });
+                  }}
+                  icon={IndianRupee}
+                  label={MAX_PRICE_OPTION.label}
+                  desc={MAX_PRICE_OPTION.desc}
+                  badge={MAX_PRICE_OPTION.badge}
+                >
+                  <MaxPriceInputs value={draft.maxPrice} onChange={(maxPrice) => patch({ maxPrice })} error={errors.maxPrice} />
+                  <label className="mt-4 flex cursor-pointer items-start gap-2.5" data-testid="max-price-save-default">
+                    <input
+                      type="checkbox"
+                      checked={saveAsDefault}
+                      onChange={(e) => setSaveAsDefault(e.target.checked)}
+                      data-testid="max-price-save-default-checkbox"
+                      className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#6C3AE8]"
+                    />
+                    <span>
+                      <span className="block text-[12.5px] font-medium text-slate-800">Save as my default max price for campaigns</span>
+                      <span className="block text-[11.5px] text-slate-500">
+                        {parseFloat(draft.maxPrice.amount) > 0
+                          ? `New campaigns will start with ${formatINR(parseFloat(draft.maxPrice.amount))} per message. You can change it any time.`
+                          : "New campaigns will start with this price. You can change it any time."}
+                      </span>
+                    </span>
+                  </label>
+                </ToggleCard>
               </section>
             )}
 

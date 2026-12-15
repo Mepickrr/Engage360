@@ -111,30 +111,45 @@ describe("WhatsAppTemplateCreatePage", () => {
 });
 
 describe("Pricing section", () => {
-  test("message type is only Normal / Carousel; pricing appears once a category is picked", () => {
+  test("message type is a carousel toggle; pricing is a max price toggle once a category is picked", () => {
     render(<WhatsAppTemplateCreatePage />);
-    expect(screen.getByTestId("type-standard")).toBeInTheDocument();
-    expect(screen.getByTestId("type-carousel")).toBeInTheDocument();
-    expect(screen.queryByTestId("type-max_price")).not.toBeInTheDocument();
+    expect(screen.getByTestId("type-carousel")).toHaveAttribute("role", "switch");
+    expect(screen.getByTestId("type-carousel")).toHaveAttribute("aria-checked", "false");
+    expect(screen.queryByTestId("type-standard")).not.toBeInTheDocument();
     expect(screen.queryByTestId("pricing-section")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("category-marketing"));
-    expect(screen.getByTestId("pricing-default")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Max price bidding")).toBeInTheDocument();
+    expect(screen.getByTestId("pricing-max_price")).toHaveAttribute("aria-checked", "false");
+    expect(screen.queryByTestId("pricing-default")).not.toBeInTheDocument();
+    expect(screen.getByText("Custom Max Price")).toBeInTheDocument();
+    expect(screen.getByTestId("pricing-max_price-card")).toHaveTextContent("If not configured, the max price is based on the Meta rate.");
+    expect(screen.queryByTestId("max-price-inputs")).not.toBeInTheDocument();
+  });
+
+  test("turning the carousel toggle off goes back to a normal message", () => {
+    render(<WhatsAppTemplateCreatePage />);
+    fireEvent.click(screen.getByTestId("type-carousel"));
+    expect(screen.getByTestId("type-carousel")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("carousel-editor")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("type-carousel"));
+    expect(screen.queryByTestId("carousel-editor")).not.toBeInTheDocument();
+    expect(screen.getByTestId("header-none")).toBeInTheDocument();
   });
 
   test("max price bidding is disabled for Utility and resets when switching away from Marketing", () => {
     render(<WhatsAppTemplateCreatePage />);
     fireEvent.click(screen.getByTestId("category-utility"));
-    expect(screen.getByTestId("pricing-max_price")).toBeDisabled();
+    expect(screen.queryByTestId("pricing-section")).not.toBeInTheDocument();
+    expect(screen.queryByText("Custom Max Price")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("category-marketing"));
     fireEvent.click(screen.getByTestId("pricing-max_price"));
     expect(screen.getByTestId("max-price-inputs")).toBeInTheDocument();
     expect(screen.getByTestId("estimated-results")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("category-utility"));
+    expect(screen.queryByTestId("pricing-section")).not.toBeInTheDocument();
     expect(screen.queryByTestId("max-price-inputs")).not.toBeInTheDocument();
     expect(screen.queryByTestId("estimated-results")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("category-marketing"));
-    expect(screen.getByTestId("pricing-default")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("pricing-max_price")).toHaveAttribute("aria-checked", "false");
   });
 
   test("max price works with carousel too", () => {
@@ -150,7 +165,9 @@ describe("Pricing section", () => {
     render(<WhatsAppTemplateCreatePage />);
     fireEvent.click(screen.getByTestId("category-marketing"));
     fireEvent.click(screen.getByTestId("pricing-max_price"));
-    expect(screen.getByTestId("max-price-country")).toHaveTextContent("India");
+    expect(screen.getByTestId("max-price-country")).toHaveAttribute("title", "India rate");
+    expect(screen.getByTestId("max-price-country")).toHaveTextContent("🇮🇳");
+    expect(screen.queryByText(/Country with most recipients/i)).not.toBeInTheDocument();
     expect(screen.getByTestId("estimate-cost")).toHaveTextContent("—");
     expect(screen.getByTestId("submit-hint")).toHaveTextContent("maximum price");
 
@@ -212,5 +229,56 @@ describe("Templates page — Max Pricing", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/templates/new/whatsapp", {
       state: { mode: "edit", template: expect.objectContaining({ id: "mp1", maxPrice: expect.objectContaining({ perMessage: 1 }) }) },
     });
+  });
+});
+
+describe("Save custom max price as default", () => {
+  const { toast } = require("sonner");
+  beforeEach(() => { window.localStorage.clear(); toast.success.mockClear(); mockNavigate.mockClear(); });
+
+  const fillMarketingMaxPrice = (amount) => {
+    fireEvent.change(screen.getByTestId("template-name"), { target: { value: "bf_sale" } });
+    fireEvent.click(screen.getByTestId("category-marketing"));
+    fireEvent.change(screen.getByTestId("body-editor"), { target: { value: "Black Friday is live!" } });
+    fireEvent.click(screen.getByTestId("pricing-max_price"));
+    if (amount) fireEvent.change(screen.getByTestId("max-price-amount"), { target: { value: amount } });
+  };
+
+  test("checkbox shows only while Custom Max Price is on, unchecked by default", () => {
+    render(<WhatsAppTemplateCreatePage />);
+    fireEvent.click(screen.getByTestId("category-marketing"));
+    expect(screen.queryByTestId("max-price-save-default")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("pricing-max_price"));
+    expect(screen.getByTestId("max-price-save-default-checkbox")).not.toBeChecked();
+    fireEvent.change(screen.getByTestId("max-price-amount"), { target: { value: "0.9" } });
+    expect(screen.getByTestId("max-price-save-default")).toHaveTextContent("New campaigns will start with ₹0.90 per message");
+  });
+
+  test("checked: price is saved on submit and pre-fills the next template", () => {
+    jest.useFakeTimers();
+    const { unmount } = render(<WhatsAppTemplateCreatePage />);
+    fillMarketingMaxPrice("0.9");
+    fireEvent.click(screen.getByTestId("max-price-save-default-checkbox"));
+    fireEvent.click(screen.getByTestId("submit-template"));
+    act(() => { jest.advanceTimersByTime(1000); });
+    jest.useRealTimers();
+    expect(window.localStorage.getItem("bitespeed_default_max_price_v1")).toBe("0.90");
+    expect(toast.success).toHaveBeenCalledWith("₹0.90 saved as your default max price for campaigns");
+    unmount();
+
+    render(<WhatsAppTemplateCreatePage />);
+    fireEvent.click(screen.getByTestId("category-marketing"));
+    fireEvent.click(screen.getByTestId("pricing-max_price"));
+    expect(screen.getByTestId("max-price-amount")).toHaveValue("0.90");
+  });
+
+  test("unchecked: nothing is saved", () => {
+    jest.useFakeTimers();
+    render(<WhatsAppTemplateCreatePage />);
+    fillMarketingMaxPrice("0.9");
+    fireEvent.click(screen.getByTestId("submit-template"));
+    act(() => { jest.advanceTimersByTime(1000); });
+    jest.useRealTimers();
+    expect(window.localStorage.getItem("bitespeed_default_max_price_v1")).toBeNull();
   });
 });
